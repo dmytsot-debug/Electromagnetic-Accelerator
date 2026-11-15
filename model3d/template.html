@@ -435,12 +435,26 @@ function capacitor(x, z) {
   const g = group(
     cyl(CAP_R, CAP_H, M.can, x, CAP_H / 2, z, 48),
     cyl(CAP_R - 3, 3, M.canTop, x, CAP_H + 1.5, z, 48),
-    box(8, CAP_H - 10, 2, M.stripe, x - 22, CAP_H / 2, z + CAP_R - 10),
+    box(8, CAP_H - 10, 2, M.stripe, x + 22, CAP_H / 2, z + CAP_R - 10),   // sleeve stripe on the − side, as on real cans
     cyl(5, 10, M.brass, x + 16, CAP_H + 8, z),
-    cyl(5, 10, M.brass, x - 16, CAP_H + 8, z)
+    cyl(5, 10, M.brass, x - 16, CAP_H + 8, z),
+    polarityMark("+", "#d11a1a", x - 16, CAP_H + 3.1, z + 20),            // + terminal is on the left (−x)
+    polarityMark("−", "#111111", x + 16, CAP_H + 3.1, z + 20)
   );
-  g.children[2].lookAt(x - 56, CAP_H / 2, z + 64);
+  g.children[2].lookAt(x + 56, CAP_H / 2, z + 64);
   return g;
+}
+// polarity badge printed flat on the can top, just in front of its terminal (clear of the lugs)
+function polarityMark(sym, color, x, y, z, s = 12) {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+  const c = cv.getContext("2d");
+  c.fillStyle = "#ffffff"; c.beginPath(); c.arc(64, 64, 60, 0, 2 * Math.PI); c.fill();
+  c.lineWidth = 6; c.strokeStyle = color; c.stroke();
+  c.fillStyle = color;
+  if (sym === "+") { c.fillRect(56, 26, 16, 76); c.fillRect(26, 56, 76, 16); } else c.fillRect(26, 56, 76, 16);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, roughness: 0.6 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
+  return m;
 }
 const C1X = -175, C2X = -75, CZ = -150, TY = CAP_H + 13;   // TY = top of the terminals
 part(capacitor(C1X, CZ), { detail: "divider", name: "C1", short: "C1 · 0.1 F 63 V", spec: "0.1 F, 63 V electrolytic, charged to 63 V · 198.5 J", role: "Top half of the series bank. Its + terminal is the bank +; its − links to C2's +." });
