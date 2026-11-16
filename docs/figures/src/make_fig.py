@@ -117,7 +117,7 @@ text(XBL + 12, MIDY - 10, 'R<tspan baseline-shift="sub" font-size="6.5">bleed</t
 text(XBL + 12, MIDY + 5, "1 kΩ, 25 W", 7.5, fill=NEW)
 text(XBL + 12, MIDY + 16, "across bank", 7, fill=NEW)
 
-text(XC + 22, BOT - 8, 'Series bank C<tspan baseline-shift="sub" font-size="5.5">T</tspan> = 0.05 F, 126 V', 7.5, fill="#444")
+text(XC, BOT + 22, 'Series bank C<tspan baseline-shift="sub" font-size="5.5">T</tspan> = 0.05 F, 126 V', 7.5, fill="#444")
 
 # IGBT
 box(395, TOP - 14, 60, 28)
@@ -155,7 +155,8 @@ diode_up(XF, TOP, 232)
 resistor_v(XF, 232, BOT, zig_len=40, amp=6, n=6)
 text(XF + 16, 182, "Flyback", 7.5)
 text(XF + 16, 192, "diode", 7.5)
-text(XF + 16, 202, "MBR60200W, 600 A surge", 6.5, fill="#555")
+text(XF + 16, 202, "MBR60200W", 6.5, fill="#555")
+text(XF + 16, 211, "600 A surge", 6.5, fill="#555")
 text(XF + 12, 279, 'R<tspan baseline-shift="sub" font-size="6.5">fb</tspan>', 9, fill=NEW, weight="bold")
 text(XF + 12, 290, "0.20 Ω", 7.5, fill=NEW)
 text(XF + 12, 301, "pulse-rated", 7, fill=NEW)
