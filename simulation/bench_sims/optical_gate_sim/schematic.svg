@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1620" height="760" viewBox="0 0 1620 760" font-family="Helvetica, Arial, sans-serif">
+<rect width="1620" height="760" fill="#fff"/>
+<text x="810.0" y="42" font-size="25" fill="#111" text-anchor="middle" font-weight="bold">Schematic: optical gate simulation</text>
+<text x="810.0" y="68" font-size="14" fill="#555" text-anchor="middle">ESP32 off the board. Every coloured flag is one female-to-male jumper to that ESP32 pin.</text>
+<path d="M90 150 L1090 150" fill="none" stroke="#d62828" stroke-width="3"/>
+<path d="M90 560 L1450 560" fill="none" stroke="#222" stroke-width="3"/>
+<rect x="49" y="137" width="41" height="26" rx="5" fill="#d62828"/>
+<text x="69.5" y="155" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">3V3</text>
+<rect x="49" y="547" width="41" height="26" rx="5" fill="#3a3a3a"/>
+<text x="69.5" y="565" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">GND</text>
+<text x="340" y="112" font-size="16" fill="#7a4a00" text-anchor="middle" font-weight="bold">GATE 1 · cut-off</text>
+<circle cx="190" cy="150" r="4.5" fill="#222"/>
+<circle cx="190" cy="560" r="4.5" fill="#222"/>
+<path d="M190 150 L190 214.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M190 266.0 L190 330" fill="none" stroke="#222" stroke-width="2"/>
+<rect x="181" y="214.0" width="18" height="52" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="174" y="245.0" font-size="13" fill="#111" text-anchor="end" font-weight="bold">220 Ω</text>
+<path d="M190 330 L190 433.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M190 457.0 L190 560" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M178 433.0 h24 l-12 24 z" fill="#bfe3f5" stroke="#222" stroke-width="2"/>
+<path d="M178 457.0 L202 457.0" fill="none" stroke="#222" stroke-width="2.5"/>
+<text x="170" y="447.0" font-size="13" fill="#111" text-anchor="end" font-weight="bold">IR LED</text>
+<text x="170" y="463.0" font-size="11.5" fill="#a00" text-anchor="end">long leg up</text>
+<circle cx="440" cy="150" r="4.5" fill="#222"/>
+<circle cx="440" cy="560" r="4.5" fill="#222"/>
+<path d="M440 150 L440 214.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M440 266.0 L440 330" fill="none" stroke="#222" stroke-width="2"/>
+<rect x="431" y="214.0" width="18" height="52" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="456" y="245.0" font-size="13" fill="#111" text-anchor="start" font-weight="bold">10 kΩ</text>
+<circle cx="440" cy="350" r="4.5" fill="#222"/>
+<path d="M440 330 L440 370" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M440 370 L440 447.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M440 483.0 L440 560" fill="none" stroke="#222" stroke-width="2"/>
+<circle cx="434" cy="465.0" r="22" fill="#fff" stroke="#222" stroke-width="2"/>
+<path d="M426 451.0 L426 479.0" fill="none" stroke="#222" stroke-width="3"/>
+<path d="M426 459.0 L440 447.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M426 471.0 L440 483.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M440 483.0 l-9 -2 l5 -7 z" fill="#222"/>
+<text x="462" y="457.0" font-size="11.5" fill="#555" text-anchor="start">C</text>
+<text x="462" y="483.0" font-size="11.5" fill="#555" text-anchor="start">E</text>
+<text x="480" y="467.0" font-size="13" fill="#111" text-anchor="start" font-weight="bold">phototransistor</text>
+<text x="480" y="483.0" font-size="11.5" fill="#a00" text-anchor="start">short leg (C) up</text>
+<path d="M440 350 L510 350" fill="none" stroke="#e07b1a" stroke-width="3"/>
+<rect x="510" y="337" width="41" height="26" rx="5" fill="#e07b1a"/>
+<text x="530.5" y="355" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">D27</text>
+<path d="M212 445 L396 445" fill="none" stroke="#e53935" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M406 445 l-12 -6 v12 z" fill="#e53935"/>
+<text x="309.0" y="432" font-size="12" fill="#c62828" text-anchor="middle" font-weight="bold">IR beam</text>
+<text x="309.0" y="468" font-size="11.5" fill="#c62828" text-anchor="middle">card breaks it</text>
+<text x="840" y="112" font-size="16" fill="#7a4a00" text-anchor="middle" font-weight="bold">GATE 2 · chronograph</text>
+<circle cx="690" cy="150" r="4.5" fill="#222"/>
+<circle cx="690" cy="560" r="4.5" fill="#222"/>
+<path d="M690 150 L690 214.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M690 266.0 L690 330" fill="none" stroke="#222" stroke-width="2"/>
+<rect x="681" y="214.0" width="18" height="52" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="674" y="245.0" font-size="13" fill="#111" text-anchor="end" font-weight="bold">220 Ω</text>
+<path d="M690 330 L690 433.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M690 457.0 L690 560" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M678 433.0 h24 l-12 24 z" fill="#bfe3f5" stroke="#222" stroke-width="2"/>
+<path d="M678 457.0 L702 457.0" fill="none" stroke="#222" stroke-width="2.5"/>
+<text x="670" y="447.0" font-size="13" fill="#111" text-anchor="end" font-weight="bold">IR LED</text>
+<text x="670" y="463.0" font-size="11.5" fill="#a00" text-anchor="end">long leg up</text>
+<circle cx="940" cy="150" r="4.5" fill="#222"/>
+<circle cx="940" cy="560" r="4.5" fill="#222"/>
+<path d="M940 150 L940 214.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M940 266.0 L940 330" fill="none" stroke="#222" stroke-width="2"/>
+<rect x="931" y="214.0" width="18" height="52" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="956" y="245.0" font-size="13" fill="#111" text-anchor="start" font-weight="bold">10 kΩ</text>
+<circle cx="940" cy="350" r="4.5" fill="#222"/>
+<path d="M940 330 L940 370" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M940 370 L940 447.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M940 483.0 L940 560" fill="none" stroke="#222" stroke-width="2"/>
+<circle cx="934" cy="465.0" r="22" fill="#fff" stroke="#222" stroke-width="2"/>
+<path d="M926 451.0 L926 479.0" fill="none" stroke="#222" stroke-width="3"/>
+<path d="M926 459.0 L940 447.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M926 471.0 L940 483.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M940 483.0 l-9 -2 l5 -7 z" fill="#222"/>
+<text x="962" y="457.0" font-size="11.5" fill="#555" text-anchor="start">C</text>
+<text x="962" y="483.0" font-size="11.5" fill="#555" text-anchor="start">E</text>
+<text x="980" y="467.0" font-size="13" fill="#111" text-anchor="start" font-weight="bold">phototransistor</text>
+<text x="980" y="483.0" font-size="11.5" fill="#a00" text-anchor="start">short leg (C) up</text>
+<path d="M940 350 L1010 350" fill="none" stroke="#8e44ad" stroke-width="3"/>
+<rect x="1010" y="337" width="41" height="26" rx="5" fill="#8e44ad"/>
+<text x="1030.5" y="355" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">D26</text>
+<path d="M712 445 L896 445" fill="none" stroke="#e53935" stroke-width="3" stroke-dasharray="8 6"/>
+<path d="M906 445 l-12 -6 v12 z" fill="#e53935"/>
+<text x="809.0" y="432" font-size="12" fill="#c62828" text-anchor="middle" font-weight="bold">IR beam</text>
+<text x="809.0" y="468" font-size="11.5" fill="#c62828" text-anchor="middle">card breaks it</text>
+<text x="1200" y="112" font-size="16" fill="#7a4a00" text-anchor="middle" font-weight="bold">TRIGGER</text>
+<rect x="1178" y="137" width="41" height="26" rx="5" fill="#2a9d3a"/>
+<text x="1198.5" y="155" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">D18</text>
+<path d="M1200 163 L1200 190" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M1200 190 L1200 234.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M1200 286.0 L1200 330" fill="none" stroke="#222" stroke-width="2"/>
+<rect x="1191" y="234.0" width="18" height="52" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="1216" y="265.0" font-size="13" fill="#111" text-anchor="start" font-weight="bold">220 Ω</text>
+<path d="M1200 330 L1200 433.0" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M1200 457.0 L1200 560" fill="none" stroke="#222" stroke-width="2"/>
+<path d="M1188 433.0 h24 l-12 24 z" fill="#35b04a" stroke="#222" stroke-width="2"/>
+<path d="M1188 457.0 L1212 457.0" fill="none" stroke="#222" stroke-width="2.5"/>
+<text x="1220" y="447.0" font-size="13" fill="#111" text-anchor="start" font-weight="bold">green LED</text>
+<text x="1220" y="463.0" font-size="11.5" fill="#a00" text-anchor="start">= IGBT gate signal</text>
+<circle cx="1200" cy="560" r="4.5" fill="#222"/>
+<text x="1410" y="112" font-size="16" fill="#7a4a00" text-anchor="middle" font-weight="bold">ARM / FIRE</text>
+<rect x="1388" y="137" width="41" height="26" rx="5" fill="#0f9aa8"/>
+<text x="1408.5" y="155" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">D25</text>
+<path d="M1410 163 L1410 320" fill="none" stroke="#222" stroke-width="2"/>
+<circle cx="1410" cy="320" r="5" fill="#fff" stroke="#222" stroke-width="2"/>
+<circle cx="1410" cy="390" r="5" fill="#fff" stroke="#222" stroke-width="2"/>
+<path d="M1426 322 L1426 388" fill="none" stroke="#222" stroke-width="2.5"/>
+<path d="M1426 355 L1444 355" fill="none" stroke="#222" stroke-width="2.5"/>
+<text x="1452" y="352" font-size="13" fill="#111" text-anchor="start" font-weight="bold">push button</text>
+<text x="1452" y="368" font-size="11.5" fill="#555" text-anchor="start">internal pull-up</text>
+<path d="M1410 395 L1410 560" fill="none" stroke="#222" stroke-width="2"/>
+<circle cx="1410" cy="560" r="4.5" fill="#222"/>
+<rect x="420" y="620" width="180" height="100" rx="8" fill="#1f3b63"/>
+<text x="510" y="676" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">OLED SSD1306</text>
+<text x="670" y="664" font-size="13" fill="#111" text-anchor="start" font-weight="bold">VCC</text>
+<path d="M706 660 L730 660" fill="none" stroke="#d62828" stroke-width="3"/>
+<rect x="730" y="647" width="41" height="26" rx="5" fill="#d62828"/>
+<text x="750.5" y="665" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">3V3</text>
+<text x="820" y="664" font-size="13" fill="#111" text-anchor="start" font-weight="bold">GND</text>
+<path d="M856 660 L880 660" fill="none" stroke="#3a3a3a" stroke-width="3"/>
+<rect x="880" y="647" width="41" height="26" rx="5" fill="#3a3a3a"/>
+<text x="900.5" y="665" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">GND</text>
+<text x="970" y="664" font-size="13" fill="#111" text-anchor="start" font-weight="bold">SCL</text>
+<path d="M1006 660 L1030 660" fill="none" stroke="#2f6fde" stroke-width="3"/>
+<rect x="1030" y="647" width="41" height="26" rx="5" fill="#2f6fde"/>
+<text x="1050.5" y="665" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">D22</text>
+<text x="1120" y="664" font-size="13" fill="#111" text-anchor="start" font-weight="bold">SDA</text>
+<path d="M1156 660 L1180 660" fill="none" stroke="#2f6fde" stroke-width="3"/>
+<rect x="1180" y="647" width="41" height="26" rx="5" fill="#2f6fde"/>
+<text x="1200.5" y="665" font-size="13.5" fill="#fff" text-anchor="middle" font-weight="bold">D21</text>
+<text x="90" y="655" font-size="15" fill="#111" text-anchor="start" font-weight="bold">Signal logic</text>
+<text x="90" y="677" font-size="12.5" fill="#222" text-anchor="start">beam clear: sensor conducts, pin LOW</text>
+<text x="90" y="696" font-size="12.5" fill="#222" text-anchor="start">beam blocked: 10 kΩ pulls the pin HIGH</text>
+<text x="90" y="715" font-size="12.5" fill="#222" text-anchor="start">IR LED current: (3.3 − 1.3) V ÷ 220 Ω = 9 mA</text>
+</svg>
