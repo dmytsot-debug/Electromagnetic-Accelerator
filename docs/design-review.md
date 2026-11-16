@@ -14,12 +14,12 @@ Checked on 2026-11-09, updated 2026-11-10 by re-deriving every number in [theore
 
 ## Superseded numbers still in other project documents
 
-The build guide and the 3D bench model still describe the earlier design:
+The build guide still describes the earlier design. The 3D bench model in `model3d/` has since been updated and matches the final design.
 
 | Quantity | Earlier design | Final design |
 |---|---|---|
 | Bank | 2 × 0.1 F in parallel, 55 V, 302 J | 2 × 0.1 F in series, 126 V, 397 J |
-| Coil | single layer, 14 cm (guide) / 40 mm (3D model), 1.6 mm wire, about 70 turns | 4 layers × 41 = 164 turns, 45.6 mm, 1.02 mm wire, ID 18.3 mm, 209 µH, 0.244 Ω |
+| Coil | single layer, 14 cm (guide) / 40 mm (earlier 3D model), 1.6 mm wire, about 70 turns | 4 layers × 41 = 164 turns, 45.6 mm, 1.02 mm wire, ID 18.3 mm, 209 µH, 0.244 Ω |
 | Barrel | 12 mm ID / 16 mm OD acrylic or ½" PVC | 12 mm ID / 16 mm OD clear acrylic, one piece, printed coil holder over it |
 | Slug | 30 mm (guide), 10 mm rod stock | 11.1 mm (7/16 in) × 45.6 mm, 34.6 g, mild steel |
 | Switch | push switch, SCR upgrade | IGBT / MOSFET ≥ 200 V, ≥ 600 A, turned off by an optical gate at the coil exit |
