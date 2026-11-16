@@ -1,6 +1,10 @@
-# Bank-voltage divider simulation
+# Bank-voltage divider rehearsal (breadboard)
 
-The 470 kΩ / 10 kΩ / 1 nF divider on the breadboard, fed by the bench supply with no capacitors connected. D34 sees the supply voltage divided by 48, so 120 V reads 2.50 V and the real 126 V bank will read 2.63 V. The perf-board version is the real build and comes later.
+The 470 kΩ / 10 kΩ / 1 nF divider on the breadboard, fed by the bench supply with no capacitors connected. D34 sees the supply voltage divided by 48, so 120 V reads 2.50 V.
+
+The perfboard build in [docs/divider-perfboard.md](../../docs/divider-perfboard.md) uses 8.2 kΩ in place of the 10 kΩ. That divides by 58.3 and puts the 126 V bank at 2.16 V, inside the range where the ESP32's ADC is accurate. To rehearse with 8.2 kΩ, change `DIVIDER_RATIO` in the sketch to `(470.0 + 8.2) / 8.2` and scale the expected column below by 48 / 58.3. The ohmmeter check in the safety list then reads about 8.1 kΩ.
+
+This rehearsal has no run report yet.
 
 Drawings: `schematic.png`, `breadboard_layout.png` (10 wires).
 

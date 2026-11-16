@@ -2,7 +2,7 @@
 
 **Project:** Multi-stage coilgun
 **Scope:** Charging front end only (stages 1–2). No coil, no firing stage.
-**Status:** Working on the breadboard. Charge and bleed behaviour confirmed on the OLED.
+**Status:** Working on the breadboard at 3.3 V. The diode, switch and resistors are real; the capacitor bank is modelled in firmware because no capacitor was fitted. The OLED showed the expected charge and bleed behaviour of that model. No data was logged.
 
 ## 1. Goal
 
@@ -26,8 +26,8 @@ and show the bank voltage live on an ESP32 with an I²C OLED, both as a physical
 | Display | SSD1306 128×64 OLED, I²C 0x3C | D21 (SDA), D22 (SCL) |
 | Bank size control | 10 kΩ potentiometer | Wiper on D4 |
 
-Schematic: [`simulation/cap_charge_esp32/schematic.png`](../simulation/cap_charge_esp32/schematic.png)
-Firmware: [`simulation/cap_charge_esp32/cap_charge_esp32.ino`](../simulation/cap_charge_esp32/cap_charge_esp32.ino)
+Schematic: [`bench/cap_charge_esp32/schematic.png`](../bench/cap_charge_esp32/schematic.png)
+Firmware: [`bench/cap_charge_esp32/cap_charge_esp32.ino`](../bench/cap_charge_esp32/cap_charge_esp32.ino)
 
 ## 3. How the capacitor is simulated
 

@@ -1,4 +1,4 @@
-# Optical gate simulation: run report
+# Optical gate rehearsal: run report
 
 Report written 2026-11-16. The bench run took place between 2026-11-14 and 2026-11-16.
 

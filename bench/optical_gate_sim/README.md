@@ -1,4 +1,4 @@
-# Optical gate simulation
+# Optical gate rehearsal (breadboard)
 
 The real IR gate parts and the real firmware logic, at 3.3 V, with a card strip as the slug.
 

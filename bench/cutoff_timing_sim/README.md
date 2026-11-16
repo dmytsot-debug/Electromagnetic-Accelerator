@@ -1,4 +1,4 @@
-# Cut-off timing simulation
+# Cut-off timing rehearsal (breadboard)
 
 A breadboard rehearsal of the stage-one cut-off logic (build guide, tab 5, version 2). No capacitors, no coil, no high voltage. Everything comes from the Elegoo ESP32 starter kit plus the I2C OLED.
 
