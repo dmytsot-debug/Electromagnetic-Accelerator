@@ -3,10 +3,14 @@
 `coilgun_model.py` recomputes every hand calculation in [docs/theoretical-framework.md](../docs/theoretical-framework.md) and runs a time-domain simulation of the circuit and projectile. It needs only numpy.
 
 ```bash
+pip install -r simulation/requirements.txt
+```
+
+```bash
 python3 simulation/coilgun_model.py
 ```
 
-Options: `--back-emf` couples the slug's motional EMF into the circuit, `--no-cutoff` never opens the switch, `--flyback-r 0` removes the 0.20 Ω flyback resistor (diode only).
+Options: `--back-emf` couples the slug's motional EMF into the circuit, `--no-cutoff` never opens the switch, `--flyback-r 0` removes the 0.20 Ω flyback resistor (diode only), `--layers N` reruns the design with N winding layers of 41 turns (the layer table in the framework document).
 
 ## Model
 
@@ -27,7 +31,9 @@ Options: `--back-emf` couples the slug's motional EMF into the circuit, `--no-cu
 | Bank voltage at cut-off | 90.6 V |
 | Energy drawn | 192 J |
 | Velocity at cut-off | 18.70 m/s (6.05 J) |
-| Efficiency at exit (drawn / total) | 2.8 % / 1.4 % |
+| Efficiency at cut-off (drawn / total) | 3.15 % / 1.52 % |
+| Efficiency at exit (drawn / total) | 2.84 % / 1.38 % |
+| Coil temperature rise (upper bound) | 5.5 °C |
 | Bleeder: 126 V to 5 V | 2.69 min |
 | Flyback decay τ (diode + 0.20 Ω) | 0.470 ms |
 | Switch voltage at turn-off | 154 V |
@@ -44,4 +50,11 @@ Options: `--back-emf` couples the slug's motional EMF into the circuit, `--no-cu
 | Diode + 0.20 Ω, with back-EMF | | 17.3 m/s | |
 | Diode + 0.25 Ω | 18.7 m/s | 17.9 m/s | 170 V |
 
-The drop from cut-off to exit is suck-back from the flyback current, which keeps flowing after the switch opens while the slug is past the coil centre. Eddy currents and friction are still not modelled. See [docs/design-review.md](../docs/design-review.md).
+The drop from cut-off to exit is suck-back from the flyback current, which keeps flowing after the switch opens while the slug is past the coil centre. See [docs/design-review.md](../docs/design-review.md).
+
+## Limits
+
+- The circuit holds L at its air-core value. The slug raises the inductance as it enters, and only `--back-emf` feeds the slug's motion back into the circuit.
+- Eddy currents in the solid steel slug and barrel friction are not modelled.
+- R_ext = 0.060 Ω (capacitor ESR, switch, leads) is an estimate.
+- The model has not been compared with a measurement. No full-voltage hardware exists yet.

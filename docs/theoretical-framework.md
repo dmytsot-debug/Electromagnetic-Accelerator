@@ -1,6 +1,6 @@
 # Theoretical framework: inductive coil launcher
 
-Single-stage design, final calculations. Source of truth: the team's **Formulas_and_Theoretical_Framework** doc on the shared drive; this file mirrors it. Updated 2026-11-10 for the ordered barrel tube (12 mm ID, 16 mm OD), a 7/16 in (11.1 mm) slug, and a one-piece printed coil holder (1 mm wall) that slides over the tube; the shared doc needs the same update. Every number below is reproduced by [`simulation/coilgun_model.py`](../simulation/coilgun_model.py).
+Single-stage design, final calculations. Source of truth: the team's **Formulas_and_Theoretical_Framework** doc on the shared drive; this file mirrors it. Updated 2026-11-10 for the ordered barrel tube (12 mm ID, 16 mm OD), a 7/16 in (11.1 mm) slug, and a one-piece printed coil holder (1 mm wall) that slides over the tube; the shared doc needs the same update. Every number for the current design is reproduced by [`simulation/coilgun_model.py`](../simulation/coilgun_model.py) (the layer table with `--layers`), with two exceptions: the 15–16.5 m/s loss allowance is an assumption, and the figures quoted for the earlier 8 mm slug come from the previous revision. Nothing here has been measured; no full-voltage hardware exists yet.
 
 ## Design parameters
 
@@ -153,7 +153,7 @@ $$W = (4.41\times10^{-6})(1.27\times10^{6})(1.21 - 0.06) = 6.5\ \text{J}$$
 
 $$v = \sqrt{\frac{2W}{m}} = \sqrt{\frac{2(6.5)}{0.0346}} = 19.4\ \text{m/s}$$
 
-A time-domain simulation of circuit and projectile together gives **18.7 m/s (6.05 J)** at cut-off. It leaves out eddy currents, friction and back-EMF, which typically cost 15–30 % of the kinetic energy, so the expected muzzle velocity is **15–16.5 m/s** (from the 17.8 m/s exit velocity below).
+A time-domain simulation of circuit and projectile together gives **18.7 m/s (6.05 J)** at cut-off. It leaves out eddy currents, friction and back-EMF. Allowing 15–30 % of the kinetic energy for those losses gives an expected muzzle velocity of **15–16.5 m/s** (from the 17.8 m/s exit velocity below). That allowance is an assumption: it has not been modelled or measured, and eddy currents in a solid steel slug may cost more.
 
 ## Current cut-off
 
@@ -191,9 +191,9 @@ $$\eta_{drawn} = \frac{5.46}{192} = 2.8\ \% \qquad \eta_{total} = \frac{5.46}{39
 
 ## Heat per shot
 
-$$m_{Cu} = \rho_{Cu} A_{wire} l_{wire} = (8960)(0.823\times10^{-6})(11.69) = 86.2\ \text{g}$$
+$$m_{Cu} = \rho_{Cu} A_{wire} l_{wire} = (8960)(0.817\times10^{-6})(11.69) = 85.6\ \text{g}$$
 
-$$\Delta T = \frac{E_{drawn} - E_K - E_{fb}}{m_{Cu} c_{Cu}} = \frac{192 - 5.5 - 4.5}{(86.2\times10^{-3})(385)} = 5.5\ ^\circ\text{C}$$
+$$\Delta T = \frac{E_{drawn} - E_K - E_{fb}}{m_{Cu} c_{Cu}} = \frac{192 - 5.5 - 4.5}{(85.6\times10^{-3})(385)} = 5.5\ ^\circ\text{C}$$
 
 ## Component ratings
 

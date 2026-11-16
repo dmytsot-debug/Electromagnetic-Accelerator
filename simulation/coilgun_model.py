@@ -22,6 +22,7 @@ Usage:
   python3 simulation/coilgun_model.py --back-emf  # adds slug back-EMF
   python3 simulation/coilgun_model.py --no-cutoff # switch never opens
   python3 simulation/coilgun_model.py --flyback-r 0     # diode only, no flyback resistor
+  python3 simulation/coilgun_model.py --layers 3        # layer-count study (2 to 5)
 
 Only needs numpy.
 """
@@ -58,6 +59,7 @@ P = dict(
     V_diode=0.9,         # V, flyback diode forward drop while freewheeling
     R_flyback=0.20,      # ohm, resistor in series with the flyback diode
     R_bleed=1000.0,      # ohm, bank bleeder across the whole series bank
+    I_avg_hand=340.0,    # A, average current over the stroke assumed in the hand estimate of work
 )
 
 
@@ -255,14 +257,23 @@ def main():
     ap.add_argument("--no-cutoff", action="store_true")
     ap.add_argument("--flyback-r", type=float, default=P["R_flyback"],
                     help="ohm in series with the flyback diode (faster decay, higher switch voltage)")
+    ap.add_argument("--layers", type=int, default=P["layers"],
+                    help="number of winding layers, 41 turns each (layer-count study)")
     args = ap.parse_args()
     P["R_flyback"] = args.flyback_r
+    if args.layers != P["layers"]:
+        P["c_wind"] *= args.layers / P["layers"]  # same wire pitch, more or fewer layers
+        P["layers"] = args.layers
 
     r = hand_calcs(P)
     fld = Field(P, r)
     zc = 0.5 * P["l_coil"]
     B_c_per_A = float(np.interp(zc, fld.z_grid, fld.Baxis))
     B_slug_per_A = fld.vol_avg(zc - r["l_p"] / 2, zc + r["l_p"] / 2)
+    # hand estimate of the work on a saturated slug, W = V_p M_s (B_bar - B_s / 2)
+    B_bar_hand = B_slug_per_A * P["I_avg_hand"]
+    W_hand = r["V_p"] * r["M_s"] * (B_bar_hand - 0.5 * r["B_s"])
+    v_hand = math.sqrt(2 * W_hand / P["m"])
 
     print("== Hand calculations ==")
     rows = [
@@ -307,6 +318,9 @@ def main():
         ("Bleeder: 126 V to 5 V", r["t5_bleed"] / 60, "min"),
         ("Flyback decay tau, diode only", r["tau_fly_diode"] * 1e3, "ms"),
         ("Flyback decay tau, with R_fb", r["tau_fly"] * 1e3, "ms"),
+        ("Hand estimate: mean field at 340 A", B_bar_hand, "T"),
+        ("Hand estimate: work on slug", W_hand, "J"),
+        ("Hand estimate: velocity", v_hand, "m/s"),
     ]
     for name, val, unit in rows:
         print(f"  {name:36s} {val:12.4g} {unit}")
@@ -322,15 +336,18 @@ def main():
         print(f"  Current at cut-off   {s['I_cut']:8.1f} A  (coil energy {0.5*r['L']*s['I_cut']**2:.1f} J)")
         print(f"  Bank voltage at cut  {s['V_end']:8.1f} V  (energy drawn {E_drawn:.0f} J)")
         print(f"  Velocity at cut-off  {s['v_cut']:8.2f} m/s ({E_k_cut:.2f} J)")
-        print(f"  Efficiency drawn     {E_k_cut/E_drawn*100:8.2f} %")
-        print(f"  Efficiency total     {E_k_cut/r['E_T']*100:8.2f} %")
-        dT = (E_drawn - E_k_cut) / (r["m_cu"] * P["c_cu"])
-        print(f"  Coil temperature rise (upper bound) {dT:.1f} C")
+        print(f"  Efficiency at cut-off {E_k_cut/E_drawn*100:7.2f} % of energy drawn, {E_k_cut/r['E_T']*100:.2f} % of energy stored")
         V_sw = s["V_end"] + s["I_cut"] * P["R_flyback"] + P["V_diode"]
         print(f"  Switch voltage at turn-off ~{V_sw:6.0f} V (bank + flyback path drop)")
     if s["t_cut"] is not None:
         print(f"  Flyback resistor     {s['E_Rfb']:8.2f} J per shot, peak {s['I_cut']**2*P['R_flyback']/1e3:.1f} kW")
-    print(f"  Exit velocity        {s['v_final']:8.2f} m/s ({0.5*P['m']*s['v_final']**2:.2f} J, after the flyback current decays)")
+    E_k_exit = 0.5 * P["m"] * s["v_final"] ** 2
+    print(f"  Exit velocity        {s['v_final']:8.2f} m/s ({E_k_exit:.2f} J, after the flyback current decays)")
+    if s["t_cut"] is not None:
+        print(f"  Efficiency at exit   {E_k_exit/E_drawn*100:8.2f} % of energy drawn, {E_k_exit/r['E_T']*100:.2f} % of energy stored")
+        # upper bound: everything drawn that is not kinetic energy or flyback-resistor heat warms the coil
+        dT = (E_drawn - E_k_exit - s["E_Rfb"]) / (r["m_cu"] * P["c_cu"])
+        print(f"  Coil temperature rise (upper bound) {dT:.1f} C")
 
 
 if __name__ == "__main__":
