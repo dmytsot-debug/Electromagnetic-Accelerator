@@ -1,0 +1,2064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coilgun Bench 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: a lit workbench in a dark room on the left (the stage keeps one look in both themes),
+   and an instrument panel on the right that follows the viewer's theme; stacked on narrow screens. */
+:root {
+  --bg: #eef0f2;
+  --panel: #ffffff;
+  --fg: #1b1f24;
+  --muted: #5b636e;
+  --line: #d5dae0;
+  --accent: #c2410c;      /* copper: the coil, current, the fire button */
+  --accent-2: #2563a8;    /* speed trace, revised parts, focus */
+  --ok: #2f7d4f;
+  --warn: #b45309;
+  /* the four currents you can trace on the bench */
+  --flow-pulse: #f08a2e;
+  --flow-fly: #3fa7ff;
+  --flow-charge: #3fcf7a;
+  --flow-sig: #f2d24b;
+  /* the stage is its own world: these do not change with the theme */
+  --stage-a: #313844;
+  --stage-b: #0f1216;
+  --stage-fg: #eef1f5;
+  --stage-muted: #a7b0bc;
+  --stage-glass: rgba(15, 18, 23, .74);
+  --stage-line: rgba(255, 255, 255, .16);
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151a; --panel: #191d23; --fg: #dde1e6; --muted: #929aa5; --line: #2b313a;
+    --accent: #f08a4b; --accent-2: #74a7e6; --ok: #5cbf86; --warn: #f0a34b; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151a; --panel: #191d23; --fg: #dde1e6; --muted: #929aa5; --line: #2b313a;
+  --accent: #f08a4b; --accent-2: #74a7e6; --ok: #5cbf86; --warn: #f0a34b; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.45 var(--font-body); }
+button { font-family: inherit; }
+.app { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: 100%; }
+
+/* ---------------------------------------------------------------- stage */
+.stage { position: relative; min-height: 360px; overflow: hidden; background: linear-gradient(var(--stage-a), var(--stage-b)); color: var(--stage-fg); }
+.stage canvas { display: block; touch-action: none; }
+.stage::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 96px; background: linear-gradient(rgba(12, 14, 18, .62), transparent); pointer-events: none; z-index: 2; }
+.stage-head { position: absolute; left: 16px; top: 14px; right: 16px; pointer-events: none; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; z-index: 3; }
+.stage-head h1 { margin: 0; font-size: 17px; font-weight: 600; text-wrap: balance; }
+.stage-head p { margin: 2px 0 0; color: var(--stage-muted); font-size: 12.5px; max-width: 58ch; }
+.hint { color: var(--stage-muted); font-size: 12px; align-self: flex-start; }
+.dock { position: absolute; left: 16px; bottom: 16px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 4; max-width: calc(100% - 32px); }
+.chip { border: 1px solid var(--stage-line); background: var(--stage-glass); color: var(--stage-fg); border-radius: 999px; padding: 6px 12px; font: 500 12.5px var(--font-body); cursor: pointer; backdrop-filter: blur(6px); }
+.chip:hover { border-color: rgba(255, 255, 255, .42); }
+.chip.go { background: var(--flow-pulse); border-color: var(--flow-pulse); color: #1a1206; font-weight: 600; }
+.chip:focus-visible { outline: 2px solid var(--flow-fly); outline-offset: 2px; }
+.hover { position: absolute; z-index: 5; pointer-events: none; background: var(--stage-glass); color: var(--stage-fg); border: 1px solid var(--stage-line); border-radius: 4px; padding: 2px 8px; font-size: 12px; white-space: nowrap; transform: translate(14px, 14px); }
+.hover[hidden] { display: none; }
+.tag { font: 500 12px var(--font-mono); color: #10130f; background: #8dffb0; border-radius: 4px; padding: 2px 8px; white-space: nowrap; pointer-events: none; box-shadow: 0 0 18px rgba(110, 255, 160, .5); }
+.tip { pointer-events: none; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 6px 18px rgba(0,0,0,.35); width: 270px; text-align: left; }
+.tip .new-badge { display: inline-block; margin-left: 6px; font: 600 10px var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: var(--accent-2); border: 1px solid var(--accent-2); border-radius: 999px; padding: 0 6px; vertical-align: 1px; }
+.tip b { display: block; font-size: 13px; margin-bottom: 2px; }
+.tip .spec { font-family: var(--font-mono); font-size: 11.5px; color: var(--accent); margin-bottom: 4px; }
+.tip .role { color: var(--muted); }
+
+.tour { position: absolute; left: 50%; bottom: 62px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); z-index: 6; background: var(--stage-glass); border: 1px solid var(--stage-line); border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(10px); box-shadow: 0 14px 40px rgba(0,0,0,.45); }
+.tour[hidden] { display: none; }
+.tour .step { font: 500 11px var(--font-mono); color: var(--flow-pulse); letter-spacing: .04em; }
+.tour h3 { margin: 2px 0 4px; font-size: 15px; }
+.tour p { margin: 0 0 10px; font-size: 13px; color: var(--stage-fg); max-width: 65ch; }
+.tour .row { display: flex; gap: 6px; justify-content: flex-end; }
+
+.detail { position: absolute; right: 16px; bottom: 62px; width: min(520px, calc(100% - 32px)); max-height: calc(100% - 150px); overflow-y: auto; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 14px 40px rgba(0,0,0,.45); padding: 12px 14px 12px; z-index: 7; animation: detail-in .22s ease-out; }
+.detail[hidden] { display: none; }
+@keyframes detail-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+.detail h3 { margin: 0 28px 2px 0; font-size: 14px; }
+.detail .sub { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+.detail-x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 6px; font-size: 16px; line-height: 1; cursor: pointer; }
+.detail ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }
+.detail li { margin: 2px 0; }
+.sch { width: 100%; height: auto; display: block; }
+.sch .w { fill: none; stroke: var(--fg); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sch .hl { fill: none; stroke: var(--accent-2); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.sch .box { fill: var(--panel); stroke: var(--fg); stroke-width: 1.4; }
+.sch .part { fill: color-mix(in srgb, var(--accent-2) 20%, var(--panel)); stroke: var(--accent-2); stroke-width: 1.6; }
+.sch .plate { fill: color-mix(in srgb, var(--muted) 20%, var(--panel)); stroke: var(--muted); stroke-width: 1.2; }
+.sch .blk { fill: color-mix(in srgb, var(--fg) 70%, var(--panel)); stroke: var(--fg); }
+.sch .dot { fill: var(--fg); }
+.sch .t { fill: var(--fg); font: 500 11px var(--font-body); }
+.sch .tm { fill: var(--muted); font: 10.5px var(--font-body); }
+.sch .tb { fill: var(--accent-2); font: 600 11.5px var(--font-body); }
+.sch .sec { fill: var(--muted); font: 600 10px var(--font-body); letter-spacing: .07em; text-transform: uppercase; }
+.sch .pin { fill: var(--fg); font: 500 10.5px var(--font-mono); }
+
+/* ---------------------------------------------------------------- panel */
+.panel { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; }
+.panel h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.build { padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
+.shots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shot { position: relative; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; cursor: zoom-in; background: var(--bg); aspect-ratio: 4 / 3; }
+.shot img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s ease-out; }
+.shot:hover img { transform: scale(1.05); }
+.shot span { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 5px; font: 500 11.5px var(--font-body); color: #fff; text-align: left; background: linear-gradient(transparent, rgba(0,0,0,.72)); }
+.shot:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 2; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 600 13px var(--font-body); padding: 10px 0 8px; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.tabs button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
+.pane { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.pane[hidden] { display: none; }
+.controls { display: flex; flex-direction: column; gap: 10px; }
+.seg { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: transparent; color: var(--fg); font: 500 12.5px var(--font-mono); padding: 7px 0; cursor: pointer; border-left: 1px solid var(--line); }
+.seg button:first-child { border-left: 0; }
+.seg button[aria-pressed="true"] { background: var(--fg); color: var(--panel); }
+.row { display: flex; gap: 8px; }
+.speed label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+.speed label span { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.speed input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+.speed-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 11.5px; }
+.btn { flex: 1; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 6px; padding: 9px 10px; font: 600 13px var(--font-body); cursor: pointer; }
+.btn.fire { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.small { flex: 0 0 auto; padding: 6px 12px; font-size: 12.5px; }
+.btn.on-stage { background: transparent; border-color: var(--stage-line); color: var(--stage-fg); }
+.btn.on-stage.primary { background: var(--flow-pulse); border-color: var(--flow-pulse); color: #1a1206; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn:focus-visible, .seg button:focus-visible, input:focus-visible, .pick:focus-visible, .part-row:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+.checks label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.state { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 40px; }
+.pill { flex: 0 0 auto; font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: .05em; padding: 3px 8px; border-radius: 999px; background: var(--line); color: var(--fg); }
+.pill[data-s="firing"] { background: var(--accent); color: #fff; }
+.pill[data-s="cutoff"], .pill[data-s="freewheel"], .pill[data-s="charging"] { background: var(--accent-2); color: #fff; }
+.pill[data-s="coast"], .pill[data-s="done"] { background: var(--ok); color: #fff; }
+.pill[data-s="paused"] { background: var(--warn); color: #fff; }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.tile { border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+.tile .k { font-size: 11.5px; color: var(--muted); }
+.tile .v { font: 500 18px var(--font-mono); font-variant-numeric: tabular-nums; }
+.tile .v small { font-size: 12px; color: var(--muted); margin-left: 2px; }
+canvas.chart { width: 100%; height: 150px; display: block; border: 1px solid var(--line); border-radius: 6px; cursor: ew-resize; touch-action: none; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+td { padding: 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:last-child { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; padding-left: 8px; }
+#results td:last-child { white-space: nowrap; }
+.note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.new-key { color: var(--accent-2); font-weight: 600; }
+.picks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pick { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 6px; padding: 7px 9px; font: 500 12.5px var(--font-body); cursor: pointer; text-align: left; }
+.pick i { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.pick[aria-pressed="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+.search { width: 100%; border: 1px solid var(--line); background: var(--panel); color: var(--fg); border-radius: 6px; padding: 7px 9px; font: 13px var(--font-body); }
+.parts { display: flex; flex-direction: column; margin-top: 8px; }
+.parts h3 { margin: 10px 0 2px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+.part-row { border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--fg); text-align: left; padding: 6px 2px; font: 13px var(--font-body); cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+.part-row small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.part-row:hover { background: color-mix(in srgb, var(--accent-2) 8%, transparent); }
+.part-row[aria-current="true"] { color: var(--accent); font-weight: 600; }
+.empty { color: var(--muted); font-size: 12.5px; padding: 8px 2px; }
+
+/* ---------------------------------------------------------------- photo viewer */
+.lightbox { position: fixed; inset: 0; z-index: 20; background: rgba(8, 10, 13, .9); display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; padding: 20px 16px 16px; gap: 12px; }
+.lightbox[hidden] { display: none; }
+.lightbox img { max-width: 100%; max-height: 100%; min-height: 0; border-radius: 6px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.lightbox figure { margin: 0; min-height: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
+.lightbox .bar { display: flex; gap: 12px; align-items: center; color: #eef1f5; font-size: 13px; max-width: 70ch; }
+.lightbox .bar p { margin: 0; flex: 1; }
+
+@media (prefers-reduced-motion: reduce) { .detail { animation: none; } .shot img { transition: none; } }
+@media (max-width: 860px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: 62vh auto; height: auto; }
+  .panel { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .tour { bottom: 100px; }
+}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="app">
+  <div class="stage" id="stage">
+    <div class="detail" id="detail" hidden role="dialog" aria-labelledby="d-title">
+      <button class="detail-x" id="detail-x" type="button" aria-label="Close schematic">×</button>
+      <h3 id="d-title"></h3>
+      <div class="sub" id="d-sub"></div>
+      <div id="d-svg"></div>
+      <ul id="d-notes"></ul>
+    </div>
+    <div class="stage-head">
+      <div>
+        <h1>Single-stage coilgun, 126 V series bank</h1>
+        <p>Every part and wire of the bench, to scale. Fire it to watch the simulated shot in slow motion, or click any part to see what it does.</p>
+      </div>
+      <div class="hint">Drag to orbit · scroll to zoom · click a part</div>
+    </div>
+    <div class="hover" id="hover" hidden></div>
+    <div class="tour" id="tour" hidden role="region" aria-live="polite" aria-label="Guided tour">
+      <div class="step" id="tour-step"></div>
+      <h3 id="tour-title"></h3>
+      <p id="tour-text"></p>
+      <div class="row">
+        <button class="btn small on-stage" id="tour-end" type="button">End tour</button>
+        <button class="btn small on-stage" id="tour-back" type="button">Back</button>
+        <button class="btn small on-stage primary" id="tour-next" type="button">Next</button>
+      </div>
+    </div>
+    <div class="dock" id="dock" role="group" aria-label="Camera views">
+      <button class="chip" type="button" data-view="overview">Overview</button>
+      <button class="chip" type="button" data-view="coil">Coil</button>
+      <button class="chip" type="button" data-view="bank">Bank</button>
+      <button class="chip" type="button" data-view="switch">Switch</button>
+      <button class="chip" type="button" data-view="control">Control</button>
+      <button class="chip" type="button" data-view="top">Top</button>
+      <button class="chip go" type="button" id="tour-start">Take the tour</button>
+    </div>
+  </div>
+
+  <aside class="panel">
+    <section class="build" aria-label="Photos of the real build">
+      <h2>The real build</h2>
+      <div class="shots">
+        <button class="shot" type="button" data-photo="0" aria-label="Open photo: build night">
+          <img src="photos/build-night.jpg" alt="Two teammates at a table covered in tools; one solders wires onto the plywood plate next to the two blue capacitors." width="1200" height="1600">
+          <span>Build night</span>
+        </button>
+        <button class="shot" type="button" data-photo="1" aria-label="Open photo: bank wired up">
+          <img src="photos/bench-wired.jpg" alt="The plywood plate with the knife switch, two blue capacitors, terminal strip and heatsink wired up; bench supply behind, multimeter in front." width="1200" height="1600">
+          <span>Bank wired up</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="Panel sections">
+      <button type="button" role="tab" id="tab-shot" aria-controls="pane-shot" aria-selected="true">Shot</button>
+      <button type="button" role="tab" id="tab-explore" aria-controls="pane-explore" aria-selected="false">Explore</button>
+      <button type="button" role="tab" id="tab-specs" aria-controls="pane-specs" aria-selected="false">Specs</button>
+    </div>
+
+    <div class="pane" id="pane-shot" role="tabpanel" aria-labelledby="tab-shot">
+      <section class="controls">
+        <h2>Fire</h2>
+        <div class="seg" id="volts" role="group" aria-label="Charge voltage"></div>
+        <div class="speed">
+          <label for="speed">Slow-motion speed <span id="speedval">1×</span></label>
+          <input type="range" id="speed" min="0.1" max="4" step="0.05" value="1" aria-describedby="speednote">
+          <div class="speed-scale" id="speednote"><span>0.1× slower</span><span>4× faster</span></div>
+        </div>
+        <div class="row">
+          <button class="btn fire" id="fire" type="button">Fire</button>
+          <button class="btn" id="reset" type="button">Recharge</button>
+        </div>
+        <div class="checks">
+          <label for="cut"><input type="checkbox" id="cut"> Cut away coil</label>
+          <label for="field"><input type="checkbox" id="field" checked> Magnetic field</label>
+          <label for="flow"><input type="checkbox" id="flow" checked> Current flow</label>
+          <label for="cine"><input type="checkbox" id="cine" checked> Follow the shot</label>
+        </div>
+        <div class="state"><span class="pill" id="pill" data-s="idle">Charged</span><span id="statetext"></span></div>
+      </section>
+
+      <section>
+        <h2>Live</h2>
+        <div class="tiles">
+          <div class="tile"><div class="k">Time</div><div class="v" id="r-t">0.00<small>ms</small></div></div>
+          <div class="tile"><div class="k">Coil current</div><div class="v" id="r-i">0<small>A</small></div></div>
+          <div class="tile"><div class="k">Bank voltage</div><div class="v" id="r-v">126.0<small>V</small></div></div>
+          <div class="tile"><div class="k">Slug speed</div><div class="v" id="r-s">0.0<small>m/s</small></div></div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Current and speed</h2>
+        <canvas class="chart" id="chart" width="656" height="300" role="slider" tabindex="0" aria-label="Shot time. Drag or use the arrow keys to scrub through the shot." aria-valuemin="0" aria-valuemax="10" aria-valuenow="0"></canvas>
+        <p class="note">Copper: coil current (A). Blue: slug speed (m/s). Dashed line: optical-gate cut-off. Drag across the chart to scrub through the shot.</p>
+      </section>
+
+      <section>
+        <h2>Results at <span id="res-v">126</span> V</h2>
+        <table id="results"></table>
+        <p class="note" id="res-note"></p>
+      </section>
+    </div>
+
+    <div class="pane" id="pane-explore" role="tabpanel" aria-labelledby="tab-explore" hidden>
+      <section>
+        <h2>Trace a circuit</h2>
+        <div class="picks" id="focus" role="group" aria-label="Circuit to trace">
+          <button class="pick" type="button" data-focus="all" aria-pressed="true"><i></i>Everything</button>
+          <button class="pick" type="button" data-focus="pulse" aria-pressed="false"><i style="background:var(--flow-pulse)"></i>Pulse loop</button>
+          <button class="pick" type="button" data-focus="flyback" aria-pressed="false"><i style="background:var(--flow-fly)"></i>Flyback</button>
+          <button class="pick" type="button" data-focus="charge" aria-pressed="false"><i style="background:var(--flow-charge)"></i>Charging</button>
+          <button class="pick" type="button" data-focus="control" aria-pressed="false"><i style="background:var(--flow-sig)"></i>Control</button>
+          <button class="pick" type="button" data-focus="printed" aria-pressed="false"><i style="background:#2fb5a3"></i>Printed parts</button>
+        </div>
+        <p class="note">Picking a circuit fades everything else and runs dots along its wires in the direction the current flows.</p>
+      </section>
+      <section>
+        <h2>Bench</h2>
+        <div class="row">
+          <button class="btn" id="rebuild" type="button">Rebuild the bench</button>
+          <button class="btn" id="tour-start-2" type="button">Take the tour</button>
+        </div>
+        <div class="checks" style="margin-top:10px">
+          <label for="bare"><input type="checkbox" id="bare"> Bare coil former</label>
+        </div>
+      </section>
+      <section>
+        <h2>Parts</h2>
+        <input class="search" id="search" type="search" placeholder="Find a part, e.g. diode" aria-label="Find a part">
+        <div class="parts" id="parts"></div>
+      </section>
+    </div>
+
+    <div class="pane" id="pane-specs" role="tabpanel" aria-labelledby="tab-specs" hidden>
+      <section>
+        <h2>Design</h2>
+        <table>
+          <tr><td>Bank</td><td>2 × 0.1 F, 63 V in series</td></tr>
+          <tr><td>Bank capacitance / energy</td><td>0.05 F / 397 J</td></tr>
+          <tr><td>Capacitor can</td><td>Ø77 × 94 mm, screw terminals</td></tr>
+          <tr><td>Balancing resistors</td><td>10 kΩ, 1 W each</td></tr>
+          <tr><td class="new-key">Bleeder (across bank)</td><td>1 kΩ, 25 W</td></tr>
+          <tr><td>Coil</td><td>4 × 41 = 164 turns</td></tr>
+          <tr><td>Coil wire</td><td>18 AWG magnet wire: 1.02 mm Cu (1.10 enamelled)</td></tr>
+          <tr><td class="new-key">Hook-up wire, thick</td><td>10 AWG: pulse loop, series link, IGBT pigtails, flyback loop</td></tr>
+          <tr><td class="new-key">Hook-up wire, thin</td><td>18 AWG: everything else (charge, bleeder, divider, gate, signal)</td></tr>
+          <tr><td>Coil length / ID / OD</td><td>45.6 / 18.3 / 27.1 mm</td></tr>
+          <tr><td>L / R<sub>coil</sub> / R<sub>total</sub></td><td>209 µH / 0.244 / 0.304 Ω</td></tr>
+          <tr><td>Slug</td><td>Ø11.1 × 45.6 mm, 34.6 g</td></tr>
+          <tr><td>Barrel</td><td>12 mm bore, 16 mm OD</td></tr>
+          <tr><td>Switch</td><td>IGBT ≥ 200 V, ≥ 600 A</td></tr>
+          <tr><td>Flyback diode</td><td>≥ 200 V, ≥ 450 A pulse</td></tr>
+          <tr><td class="new-key">Flyback resistor</td><td>0.20 Ω, ≥ 25 W</td></tr>
+        </table>
+        <p class="note"><span style="color:#2fb5a3;font-weight:600">Teal parts are 3D printed:</span> capacitor holders, coil former, barrel supports, to the dimensions in the part drawings. Blue labels mark the bleeder and flyback-resistor revision.</p>
+      </section>
+    </div>
+  </aside>
+</div>
+
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Build photo">
+  <figure><img id="lb-img" alt=""></figure>
+  <div class="bar">
+    <p id="lb-cap"></p>
+    <button class="btn small on-stage" id="lb-next" type="button">Other photo</button>
+    <button class="btn small on-stage primary" id="lb-close" type="button">Close</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const SIM = {"40":{"t":[0.0001,0.0501,0.1001,0.1501,0.2001,0.2501,0.3001,0.3501,0.4001,0.4501,0.5002,0.5503,0.6004,0.6505,0.7006,0.7507,0.8008,0.8509,0.901,0.9511,1.0011,1.0511,1.1011,1.1511,1.2011,1.2511,1.3011,1.3511,1.4011,1.4511,1.5011,1.5511,1.6011,1.6511,1.7011,1.7511,1.8011,1.8511,1.9011,1.9511,2.0012,2.0513,2.1014,2.1515,2.2016,2.2517,2.3018,2.3519,2.402,2.4521,2.5022,2.5523,2.6024,2.6525,2.7026,2.7527,2.8028,2.8529,2.903,2.9531,3.0032,3.0533,3.1034,3.1535,3.2036,3.2537,3.3038,3.3539,3.404,3.4541,3.5042,3.5543,3.6044,3.6545,3.7046,3.7547,3.8048,3.8549,3.905,3.955,4.005,4.055,4.105,4.155,4.205,4.255,4.305,4.355,4.405,4.455,4.505,4.555,4.605,4.655,4.705,4.755,4.805,4.855,4.905,4.955,5.005,5.055,5.105,5.155,5.205,5.255,5.305,5.355,5.405,5.455,5.505,5.555,5.605,5.655,5.705,5.755,5.805,5.855,5.905,5.955,6.005,6.055,6.105,6.155,6.205,6.255,6.305,6.355,6.405,6.455,6.505,6.555,6.605,6.655,6.705,6.755,6.805,6.855,6.905,6.955,7.005,7.055,7.105,7.155,7.205,7.255,7.305,7.355,7.405,7.455,7.505,7.555,7.605,7.655,7.705,7.755,7.805,7.8551,7.9052,7.9553,8.0054,8.0555,8.1056,8.1557,8.2058,8.2559,8.306,8.3561,8.4062,8.4563,8.5064,8.5565,8.6066,8.6567,8.7068,8.7569,8.807,8.8571,8.9072,8.9573,9.0074,9.0575,9.1076,9.1577,9.2078,9.2579,9.308,9.3581,9.4082,9.4583,9.5084,9.5585,9.6086,9.6587,9.7088,9.7589,9.809,9.8591,9.9092,9.9593,10.0094,10.0595,10.1096,10.1597,10.2098,10.2599,10.31,10.3601,10.4102,10.4603,10.5104,10.5605,10.6106,10.6607,10.7108,10.7609,10.811,10.8611,10.9112,10.9613,11.0114,11.0615,11.1116,11.1617,11.2118,11.2619,11.312,11.3621,11.4122,11.4623,11.5124,11.5625,11.6126,11.6627,11.7128,11.7629,11.813,11.8631,11.9132,11.9633,12.0134,12.0635,12.1136,12.1637,12.2138,12.2639,12.314,12.3641,12.4142,12.4643,12.5144,12.5645,12.6146,12.6647,12.7148,12.7649,12.815,12.8651,12.9152,12.9653,13.0154,13.0655,13.1156,13.1657,13.2158,13.2659,13.316,13.3661,13.4162,13.4663,13.5164,13.5665,13.6166,13.6667,13.7168,13.7669,13.817,13.8671,13.9172,13.9673,14.0174,14.0675,14.1176,14.1677,14.2178,14.2679,14.318],"i":[0.0,9.3,17.9,25.8,33.3,40.1,46.5,52.5,58.0,63.1,67.8,72.2,76.3,80.0,83.5,86.7,89.7,92.4,94.9,97.3,99.4,101.4,103.1,104.8,106.3,107.7,108.9,110.1,111.1,112.0,112.9,113.7,114.3,114.9,115.5,115.9,116.4,116.7,117.0,117.3,117.5,117.7,117.8,117.9,117.9,118.0,118.0,117.9,117.9,117.8,117.7,117.6,117.4,117.3,117.1,116.9,116.7,116.5,116.3,116.0,115.8,115.5,115.3,115.0,114.7,114.4,114.1,113.8,113.5,113.2,112.9,112.6,112.3,111.9,111.6,111.3,110.9,110.6,110.3,109.9,109.6,109.3,108.9,108.6,108.2,107.9,107.5,107.2,106.8,106.5,106.1,105.8,105.4,105.1,104.7,104.4,104.1,103.7,103.4,103.0,102.7,102.3,102.0,101.6,101.3,100.9,100.6,100.3,99.9,99.6,99.2,98.9,98.6,98.2,97.9,97.6,97.2,96.9,96.6,96.2,95.9,95.6,95.3,94.9,94.6,94.3,94.0,93.6,93.3,93.0,92.7,92.4,92.0,91.7,91.4,91.1,90.8,90.5,90.2,89.8,89.5,89.2,88.9,88.6,88.3,88.0,87.7,87.4,87.1,86.8,86.5,86.2,85.9,85.6,85.3,85.0,84.7,84.4,84.2,83.9,83.6,83.3,83.0,82.7,82.4,82.1,81.9,81.6,81.3,81.0,80.7,80.5,80.2,79.9,79.6,79.3,79.1,78.8,78.5,78.3,78.0,77.7,77.4,77.2,76.9,76.7,76.4,76.1,75.9,75.6,75.3,75.1,74.8,74.6,74.3,74.0,73.8,73.5,73.3,73.0,72.8,72.5,72.3,72.0,71.8,71.5,71.3,71.0,70.8,70.5,70.3,70.1,69.8,69.6,69.3,69.1,68.9,68.6,68.4,68.1,67.9,67.7,67.4,67.2,67.0,66.7,66.5,66.3,66.1,65.8,65.6,65.4,65.2,64.9,64.7,64.5,64.3,64.0,63.8,63.6,63.4,63.2,62.9,62.7,62.5,62.3,62.1,61.9,61.6,61.4,61.2,61.0,60.8,60.6,60.4,58.6,52.4,46.9,42.0,37.5,33.5,29.9,26.7,23.8,21.2,18.8,16.7,14.8,13.1,11.6,10.2,9.0,7.9,6.9,6.0,5.1,4.4,3.8,3.2,2.7,2.2,1.8,1.4,1.0,0.7,0.4,0.2],"vc":[40.0,40.0,39.98,39.96,39.93,39.89,39.85,39.8,39.74,39.68,39.62,39.55,39.47,39.4,39.31,39.23,39.14,39.05,38.95,38.86,38.76,38.66,38.56,38.45,38.35,38.24,38.13,38.02,37.91,37.8,37.69,37.57,37.46,37.35,37.23,37.11,37.0,36.88,36.77,36.65,36.53,36.41,36.29,36.18,36.06,35.94,35.82,35.7,35.59,35.47,35.35,35.23,35.11,35.0,34.88,34.76,34.64,34.53,34.41,34.29,34.18,34.06,33.95,33.83,33.72,33.6,33.49,33.37,33.26,33.14,33.03,32.92,32.81,32.69,32.58,32.47,32.36,32.25,32.14,32.03,31.92,31.81,31.7,31.59,31.48,31.37,31.26,31.16,31.05,30.94,30.84,30.73,30.63,30.52,30.42,30.31,30.21,30.1,30.0,29.9,29.79,29.69,29.59,29.49,29.38,29.28,29.18,29.08,28.98,28.88,28.78,28.68,28.59,28.49,28.39,28.29,28.19,28.1,28.0,27.9,27.81,27.71,27.62,27.52,27.43,27.33,27.24,27.14,27.05,26.96,26.86,26.77,26.68,26.59,26.5,26.4,26.31,26.22,26.13,26.04,25.95,25.86,25.77,25.69,25.6,25.51,25.42,25.33,25.25,25.16,25.07,24.99,24.9,24.81,24.73,24.64,24.56,24.47,24.39,24.3,24.22,24.14,24.05,23.97,23.89,23.81,23.72,23.64,23.56,23.48,23.4,23.32,23.24,23.16,23.08,23.0,22.92,22.84,22.76,22.68,22.6,22.52,22.45,22.37,22.29,22.21,22.14,22.06,21.99,21.91,21.83,21.76,21.68,21.61,21.53,21.46,21.39,21.31,21.24,21.16,21.09,21.02,20.95,20.87,20.8,20.73,20.66,20.59,20.52,20.45,20.37,20.3,20.23,20.16,20.09,20.03,19.96,19.89,19.82,19.75,19.68,19.61,19.55,19.48,19.41,19.34,19.28,19.21,19.15,19.08,19.01,18.95,18.88,18.82,18.75,18.69,18.62,18.56,18.49,18.43,18.37,18.3,18.24,18.18,18.11,18.05,17.99,17.93,17.87,17.8,17.74,17.68,17.62,17.56,17.5,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45,17.45],"x":[-45.574,-45.574,-45.574,-45.574,-45.574,-45.574,-45.574,-45.573,-45.572,-45.572,-45.57,-45.569,-45.567,-45.565,-45.562,-45.559,-45.555,-45.551,-45.546,-45.541,-45.534,-45.528,-45.52,-45.512,-45.502,-45.492,-45.482,-45.47,-45.457,-45.444,-45.43,-45.414,-45.398,-45.381,-45.363,-45.344,-45.324,-45.303,-45.281,-45.258,-45.233,-45.208,-45.182,-45.154,-45.126,-45.096,-45.066,-45.034,-45.001,-44.967,-44.932,-44.896,-44.859,-44.821,-44.781,-44.74,-44.699,-44.656,-44.612,-44.566,-44.52,-44.472,-44.424,-44.374,-44.322,-44.27,-44.217,-44.162,-44.106,-44.049,-43.99,-43.93,-43.87,-43.807,-43.744,-43.679,-43.613,-43.546,-43.478,-43.408,-43.337,-43.265,-43.191,-43.116,-43.04,-42.962,-42.883,-42.803,-42.721,-42.638,-42.554,-42.468,-42.381,-42.292,-42.202,-42.11,-42.017,-41.923,-41.827,-41.729,-41.63,-41.53,-41.427,-41.324,-41.219,-41.112,-41.004,-40.894,-40.782,-40.669,-40.554,-40.437,-40.319,-40.199,-40.078,-39.954,-39.829,-39.702,-39.573,-39.443,-39.311,-39.177,-39.041,-38.903,-38.763,-38.621,-38.478,-38.332,-38.185,-38.035,-37.884,-37.731,-37.575,-37.417,-37.258,-37.096,-36.932,-36.766,-36.598,-36.427,-36.255,-36.08,-35.903,-35.723,-35.542,-35.358,-35.171,-34.983,-34.792,-34.598,-34.402,-34.204,-34.003,-33.8,-33.594,-33.385,-33.174,-32.96,-32.743,-32.524,-32.302,-32.077,-31.85,-31.62,-31.387,-31.151,-30.913,-30.671,-30.427,-30.18,-29.93,-29.678,-29.423,-29.165,-28.904,-28.641,-28.374,-28.105,-27.834,-27.559,-27.282,-27.002,-26.72,-26.434,-26.147,-25.856,-25.563,-25.267,-24.968,-24.667,-24.363,-24.057,-23.748,-23.436,-23.122,-22.806,-22.486,-22.165,-21.84,-21.513,-21.184,-20.852,-20.518,-20.181,-19.842,-19.5,-19.156,-18.81,-18.461,-18.109,-17.756,-17.4,-17.042,-16.681,-16.318,-15.953,-15.586,-15.217,-14.845,-14.471,-14.095,-13.717,-13.337,-12.955,-12.571,-12.185,-11.796,-11.406,-11.014,-10.62,-10.225,-9.827,-9.428,-9.027,-8.624,-8.22,-7.814,-7.407,-6.998,-6.588,-6.176,-5.763,-5.349,-4.934,-4.518,-4.101,-3.683,-3.264,-2.844,-2.423,-2.002,-1.581,-1.159,-0.737,-0.315,0.108,0.53,0.952,1.375,1.796,2.218,2.639,3.06,3.481,3.902,4.322,4.742,5.163,5.583,6.002,6.422,6.842,7.262,7.681,8.101,8.521,8.94,9.36,9.78,10.199,10.619,11.038,11.458,11.877,12.297,12.716,13.136],"v":[0.0,0.0,0.0,0.001,0.002,0.004,0.007,0.01,0.015,0.02,0.026,0.033,0.04,0.049,0.059,0.069,0.08,0.092,0.104,0.117,0.131,0.145,0.16,0.175,0.191,0.208,0.225,0.242,0.259,0.277,0.296,0.314,0.333,0.352,0.372,0.392,0.412,0.432,0.452,0.473,0.494,0.515,0.536,0.557,0.578,0.6,0.622,0.644,0.666,0.688,0.71,0.732,0.755,0.777,0.8,0.823,0.846,0.869,0.892,0.915,0.938,0.962,0.986,1.009,1.033,1.057,1.081,1.105,1.13,1.154,1.179,1.203,1.228,1.253,1.278,1.304,1.329,1.355,1.381,1.406,1.432,1.459,1.485,1.512,1.538,1.565,1.593,1.62,1.647,1.675,1.703,1.731,1.76,1.788,1.817,1.846,1.876,1.905,1.935,1.965,1.996,2.026,2.057,2.088,2.12,2.151,2.183,2.216,2.248,2.281,2.314,2.348,2.381,2.416,2.45,2.485,2.52,2.555,2.591,2.627,2.664,2.701,2.738,2.776,2.814,2.852,2.891,2.93,2.969,3.009,3.049,3.09,3.131,3.173,3.214,3.257,3.299,3.343,3.386,3.43,3.475,3.519,3.565,3.61,3.657,3.703,3.75,3.798,3.846,3.894,3.943,3.993,4.042,4.093,4.143,4.195,4.246,4.298,4.351,4.404,4.458,4.512,4.567,4.622,4.677,4.733,4.789,4.845,4.901,4.956,5.011,5.067,5.122,5.177,5.232,5.287,5.341,5.396,5.45,5.505,5.559,5.613,5.666,5.72,5.773,5.826,5.879,5.932,5.985,6.037,6.089,6.141,6.193,6.245,6.296,6.347,6.398,6.449,6.499,6.549,6.599,6.648,6.698,6.747,6.795,6.844,6.892,6.939,6.987,7.034,7.081,7.127,7.173,7.218,7.263,7.308,7.352,7.396,7.44,7.483,7.525,7.567,7.608,7.649,7.689,7.729,7.768,7.806,7.844,7.88,7.917,7.952,7.986,8.02,8.053,8.085,8.115,8.145,8.174,8.201,8.227,8.252,8.276,8.298,8.319,8.338,8.356,8.371,8.386,8.398,8.408,8.417,8.423,8.428,8.43,8.431,8.43,8.427,8.423,8.418,8.412,8.407,8.402,8.397,8.393,8.39,8.387,8.384,8.382,8.381,8.379,8.378,8.377,8.377,8.376,8.376,8.375,8.375,8.375,8.375,8.375,8.375,8.375,8.375,8.375,8.375,8.375],"tcut":12.752,"icut":60.2,"vend":17.5,"vcut":8.43,"vexit":8.37,"ipk":118.0,"tpk":2.274,"ek":1.21,"edrawn":32.4},"60":{"t":[0.0001,0.0501,0.1001,0.1501,0.2001,0.2501,0.3001,0.3501,0.4001,0.4501,0.5002,0.5503,0.6004,0.6505,0.7006,0.7507,0.8008,0.8509,0.901,0.9511,1.0011,1.0511,1.1011,1.1511,1.2011,1.2511,1.3011,1.3511,1.4011,1.4511,1.5011,1.5511,1.6011,1.6511,1.7011,1.7511,1.8011,1.8511,1.9011,1.9511,2.0012,2.0513,2.1014,2.1515,2.2016,2.2517,2.3018,2.3519,2.402,2.4521,2.5022,2.5523,2.6024,2.6525,2.7026,2.7527,2.8028,2.8529,2.903,2.9531,3.0032,3.0533,3.1034,3.1535,3.2036,3.2537,3.3038,3.3539,3.404,3.4541,3.5042,3.5543,3.6044,3.6545,3.7046,3.7547,3.8048,3.8549,3.905,3.955,4.005,4.055,4.105,4.155,4.205,4.255,4.305,4.355,4.405,4.455,4.505,4.555,4.605,4.655,4.705,4.755,4.805,4.855,4.905,4.955,5.005,5.055,5.105,5.155,5.205,5.255,5.305,5.355,5.405,5.455,5.505,5.555,5.605,5.655,5.705,5.755,5.805,5.855,5.905,5.955,6.005,6.055,6.105,6.155,6.205,6.255,6.305,6.355,6.405,6.455,6.505,6.555,6.605,6.655,6.705,6.755,6.805,6.855,6.905,6.955,7.005,7.055,7.105,7.155,7.205,7.255,7.305,7.355,7.405,7.455,7.505,7.555,7.605,7.655,7.705,7.755,7.805,7.8551,7.9052,7.9553,8.0054,8.0555,8.1056,8.1557,8.2058,8.2559,8.306,8.3561,8.4062,8.4563,8.5064,8.5565,8.6066,8.6567,8.7068,8.7569,8.807,8.8571,8.9072,8.9573,9.0074,9.0575,9.1076,9.1577,9.2078,9.2579,9.308,9.3581,9.4082,9.4583,9.5084,9.5585,9.6086,9.6587,9.7088,9.7589,9.809,9.8591,9.9092,9.9593,10.0094,10.0595,10.1096,10.1597,10.2098,10.2599,10.31,10.3601,10.4102,10.4603,10.5104,10.5605,10.6106],"i":[0.0,13.9,26.8,38.8,49.9,60.2,69.8,78.7,87.0,94.6,101.7,108.3,114.4,120.0,125.3,130.1,134.5,138.6,142.4,145.9,149.1,152.0,154.7,157.2,159.5,161.5,163.4,165.1,166.7,168.1,169.3,170.5,171.5,172.4,173.2,173.9,174.5,175.1,175.5,175.9,176.2,176.5,176.7,176.8,176.9,176.9,176.9,176.9,176.8,176.7,176.6,176.4,176.2,175.9,175.7,175.4,175.1,174.8,174.4,174.1,173.7,173.3,172.9,172.5,172.1,171.7,171.2,170.8,170.3,169.8,169.4,168.9,168.4,167.9,167.4,166.9,166.4,165.9,165.4,164.9,164.4,163.9,163.4,162.8,162.3,161.8,161.3,160.8,160.2,159.7,159.2,158.7,158.2,157.6,157.1,156.6,156.1,155.6,155.0,154.5,154.0,153.5,153.0,152.4,151.9,151.4,150.9,150.4,149.9,149.4,148.9,148.4,147.9,147.4,146.9,146.4,145.9,145.4,144.9,144.4,143.9,143.4,142.9,142.4,141.9,141.4,140.9,140.5,140.0,139.5,139.0,138.5,138.1,137.6,137.1,136.6,136.2,135.7,135.2,134.8,134.3,133.8,133.4,132.9,132.5,132.0,131.6,131.1,130.7,130.2,129.8,129.3,128.9,128.4,128.0,127.5,127.1,126.7,126.2,125.8,125.4,124.9,124.5,124.1,123.6,123.2,122.8,122.4,121.9,121.5,121.1,120.7,120.3,119.8,119.4,112.7,101.0,90.6,81.2,72.8,65.2,58.4,52.3,46.8,41.9,37.4,33.4,29.9,26.6,23.7,21.1,18.8,16.7,14.8,13.1,11.6,10.2,8.9,7.8,6.8,5.9,5.1,4.4,3.8,3.2,2.6,2.2,1.7,1.4,1.0,0.7,0.4,0.2],"vc":[60.0,59.99,59.97,59.94,59.9,59.84,59.77,59.7,59.62,59.53,59.43,59.32,59.21,59.09,58.97,58.84,58.71,58.57,58.43,58.29,58.14,57.99,57.84,57.68,57.52,57.36,57.2,57.03,56.87,56.7,56.53,56.36,56.19,56.02,55.85,55.67,55.5,55.32,55.15,54.97,54.8,54.62,54.44,54.26,54.09,53.91,53.73,53.56,53.38,53.2,53.02,52.85,52.67,52.49,52.32,52.14,51.97,51.79,51.62,51.44,51.27,51.09,50.92,50.75,50.57,50.4,50.23,50.06,49.89,49.72,49.55,49.38,49.21,49.04,48.87,48.7,48.54,48.37,48.2,48.04,47.87,47.71,47.55,47.38,47.22,47.06,46.9,46.74,46.58,46.42,46.26,46.1,45.94,45.78,45.62,45.47,45.31,45.15,45.0,44.84,44.69,44.54,44.38,44.23,44.08,43.93,43.77,43.62,43.47,43.32,43.17,43.03,42.88,42.73,42.58,42.44,42.29,42.14,42.0,41.85,41.71,41.57,41.42,41.28,41.14,41.0,40.86,40.72,40.57,40.44,40.3,40.16,40.02,39.88,39.74,39.61,39.47,39.33,39.2,39.06,38.93,38.79,38.66,38.53,38.4,38.26,38.13,38.0,37.87,37.74,37.61,37.48,37.35,37.22,37.09,36.96,36.84,36.71,36.58,36.46,36.33,36.21,36.08,35.96,35.83,35.71,35.59,35.46,35.34,35.22,35.1,34.98,34.85,34.73,34.61,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56,34.56],"x":[-45.574,-45.574,-45.574,-45.574,-45.574,-45.573,-45.573,-45.572,-45.571,-45.569,-45.566,-45.563,-45.559,-45.554,-45.548,-45.54,-45.532,-45.522,-45.511,-45.499,-45.485,-45.469,-45.452,-45.433,-45.412,-45.39,-45.365,-45.338,-45.31,-45.279,-45.247,-45.212,-45.175,-45.136,-45.094,-45.05,-45.004,-44.955,-44.904,-44.85,-44.794,-44.735,-44.674,-44.61,-44.543,-44.473,-44.401,-44.326,-44.248,-44.167,-44.083,-43.997,-43.907,-43.814,-43.718,-43.619,-43.517,-43.412,-43.303,-43.191,-43.075,-42.956,-42.834,-42.708,-42.578,-42.445,-42.308,-42.167,-42.022,-41.873,-41.721,-41.564,-41.403,-41.237,-41.068,-40.893,-40.715,-40.532,-40.344,-40.152,-39.955,-39.754,-39.548,-39.337,-39.122,-38.902,-38.677,-38.447,-38.212,-37.973,-37.729,-37.479,-37.225,-36.967,-36.703,-36.434,-36.16,-35.882,-35.598,-35.309,-35.016,-34.717,-34.414,-34.105,-33.791,-33.473,-33.149,-32.82,-32.486,-32.148,-31.804,-31.455,-31.101,-30.742,-30.378,-30.009,-29.636,-29.257,-28.873,-28.484,-28.09,-27.691,-27.287,-26.879,-26.465,-26.046,-25.623,-25.195,-24.762,-24.324,-23.881,-23.433,-22.981,-22.524,-22.062,-21.595,-21.124,-20.648,-20.168,-19.683,-19.193,-18.699,-18.201,-17.698,-17.191,-16.679,-16.163,-15.643,-15.118,-14.59,-14.057,-13.521,-12.98,-12.436,-11.887,-11.335,-10.78,-10.22,-9.656,-9.089,-8.519,-7.945,-7.369,-6.79,-6.208,-5.623,-5.037,-4.448,-3.857,-3.264,-2.671,-2.075,-1.479,-0.882,-0.285,0.312,0.91,1.507,2.103,2.699,3.294,3.888,4.481,5.074,5.666,6.257,6.847,7.436,8.025,8.614,9.202,9.789,10.377,10.964,11.551,12.138,12.725,13.312,13.899,14.486,15.072,15.659,16.246,16.832,17.419,18.005,18.592,19.179,19.765,20.352,20.938,21.525,22.112],"v":[0.0,0.0,0.001,0.002,0.005,0.009,0.015,0.023,0.033,0.044,0.058,0.074,0.091,0.111,0.132,0.155,0.18,0.207,0.235,0.264,0.296,0.328,0.362,0.397,0.434,0.471,0.51,0.55,0.591,0.632,0.675,0.719,0.763,0.809,0.855,0.902,0.95,0.998,1.048,1.098,1.149,1.2,1.253,1.306,1.36,1.415,1.471,1.527,1.584,1.642,1.701,1.761,1.821,1.883,1.945,2.008,2.072,2.138,2.204,2.271,2.339,2.409,2.48,2.551,2.624,2.699,2.774,2.851,2.929,3.009,3.09,3.173,3.257,3.343,3.431,3.52,3.611,3.702,3.794,3.887,3.98,4.073,4.167,4.261,4.356,4.451,4.547,4.643,4.739,4.836,4.934,5.031,5.129,5.227,5.326,5.425,5.524,5.623,5.722,5.822,5.922,6.022,6.122,6.223,6.323,6.423,6.524,6.625,6.725,6.826,6.926,7.027,7.127,7.228,7.328,7.428,7.528,7.628,7.728,7.828,7.927,8.026,8.125,8.223,8.322,8.42,8.517,8.614,8.711,8.808,8.904,9.0,9.095,9.189,9.284,9.377,9.47,9.563,9.654,9.745,9.836,9.926,10.015,10.103,10.19,10.276,10.362,10.446,10.529,10.611,10.692,10.772,10.85,10.927,11.002,11.076,11.147,11.217,11.285,11.351,11.414,11.475,11.533,11.588,11.64,11.688,11.733,11.774,11.81,11.842,11.869,11.891,11.908,11.919,11.924,11.924,11.919,11.91,11.898,11.884,11.868,11.852,11.836,11.819,11.803,11.787,11.773,11.76,11.75,11.741,11.734,11.729,11.724,11.721,11.718,11.716,11.714,11.712,11.711,11.711,11.71,11.71,11.709,11.709,11.709,11.709,11.709,11.709,11.708,11.708,11.708,11.708,11.708],"tcut":8.731,"icut":119.2,"vend":34.6,"vcut":11.92,"vexit":11.71,"ipk":177.0,"tpk":2.274,"ek":2.37,"edrawn":60.1},"80":{"t":[0.0001,0.0501,0.1001,0.1501,0.2001,0.2501,0.3001,0.3501,0.4001,0.4501,0.5002,0.5503,0.6004,0.6505,0.7006,0.7507,0.8008,0.8509,0.901,0.9511,1.0011,1.0511,1.1011,1.1511,1.2011,1.2511,1.3011,1.3511,1.4011,1.4511,1.5011,1.5511,1.6011,1.6511,1.7011,1.7511,1.8011,1.8511,1.9011,1.9511,2.0012,2.0513,2.1014,2.1515,2.2016,2.2517,2.3018,2.3519,2.402,2.4521,2.5022,2.5523,2.6024,2.6525,2.7026,2.7527,2.8028,2.8529,2.903,2.9531,3.0032,3.0533,3.1034,3.1535,3.2036,3.2537,3.3038,3.3539,3.404,3.4541,3.5042,3.5543,3.6044,3.6545,3.7046,3.7547,3.8048,3.8549,3.905,3.955,4.005,4.055,4.105,4.155,4.205,4.255,4.305,4.355,4.405,4.455,4.505,4.555,4.605,4.655,4.705,4.755,4.805,4.855,4.905,4.955,5.005,5.055,5.105,5.155,5.205,5.255,5.305,5.355,5.405,5.455,5.505,5.555,5.605,5.655,5.705,5.755,5.805,5.855,5.905,5.955,6.005,6.055,6.105,6.155,6.205,6.255,6.305,6.355,6.405,6.455,6.505,6.555,6.605,6.655,6.705,6.755,6.805,6.855,6.905,6.955,7.005,7.055,7.105,7.155,7.205,7.255,7.305,7.355,7.405,7.455,7.505,7.555,7.605,7.655,7.705,7.755,7.805,7.8551,7.9052,7.9553,8.0054,8.0555,8.1056,8.1557,8.2058,8.2559,8.306,8.3561,8.4062,8.4563,8.5064,8.5565,8.6066,8.6567,8.7068,8.7569,8.807,8.8571,8.9072,8.9573,9.0074,9.0575,9.1076,9.1577,9.2078],"i":[0.0,18.5,35.7,51.7,66.5,80.3,93.1,104.9,115.9,126.2,135.6,144.4,152.5,160.1,167.0,173.4,179.4,184.8,189.9,194.5,198.8,202.7,206.3,209.6,212.6,215.4,217.9,220.1,222.2,224.1,225.8,227.3,228.7,229.9,230.9,231.9,232.7,233.4,234.0,234.5,235.0,235.3,235.6,235.8,235.9,235.9,235.9,235.9,235.8,235.6,235.4,235.2,234.9,234.6,234.2,233.9,233.5,233.0,232.6,232.1,231.6,231.1,230.6,230.0,229.4,228.9,228.3,227.7,227.1,226.5,225.8,225.2,224.5,223.9,223.2,222.6,221.9,221.2,220.6,219.9,219.2,218.5,217.8,217.1,216.4,215.7,215.1,214.4,213.7,213.0,212.3,211.6,210.9,210.2,209.5,208.8,208.1,207.4,206.7,206.0,205.3,204.6,204.0,203.3,202.6,201.9,201.2,200.5,199.9,199.2,198.5,197.8,197.1,196.5,195.8,195.1,194.5,193.8,193.1,192.5,191.8,191.2,190.5,189.9,189.2,188.6,187.9,187.3,186.6,186.0,185.4,184.7,184.1,183.4,182.8,182.2,181.6,180.9,180.3,179.7,179.1,178.5,177.8,160.8,144.3,129.5,116.2,104.3,93.6,83.9,75.2,67.4,60.4,54.1,48.4,43.3,38.8,34.6,30.9,27.6,24.6,21.9,19.5,17.3,15.3,13.6,12.0,10.6,9.3,8.2,7.1,6.2,5.4,4.6,3.9,3.3,2.8,2.3,1.9,1.5,1.1,0.8,0.5,0.3,0.0],"vc":[80.0,79.99,79.96,79.92,79.86,79.79,79.7,79.6,79.49,79.37,79.24,79.1,78.95,78.79,78.63,78.46,78.28,78.1,77.91,77.72,77.52,77.32,77.11,76.91,76.7,76.48,76.26,76.05,75.82,75.6,75.38,75.15,74.92,74.69,74.46,74.23,74.0,73.76,73.53,73.3,73.06,72.83,72.59,72.35,72.12,71.88,71.64,71.41,71.17,70.93,70.7,70.46,70.23,69.99,69.76,69.52,69.29,69.05,68.82,68.59,68.36,68.12,67.89,67.66,67.43,67.2,66.97,66.74,66.52,66.29,66.06,65.84,65.61,65.39,65.16,64.94,64.72,64.49,64.27,64.05,63.83,63.61,63.4,63.18,62.96,62.74,62.53,62.31,62.1,61.89,61.67,61.46,61.25,61.04,60.83,60.62,60.41,60.21,60.0,59.79,59.59,59.38,59.18,58.97,58.77,58.57,58.37,58.16,57.96,57.77,57.57,57.37,57.17,56.97,56.78,56.58,56.39,56.19,56.0,55.81,55.61,55.42,55.23,55.04,54.85,54.66,54.47,54.29,54.1,53.91,53.73,53.54,53.36,53.17,52.99,52.81,52.63,52.45,52.26,52.08,51.91,51.73,51.55,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.54,51.53,51.53,51.53,51.53,51.53,51.53,51.53,51.53,51.53],"x":[-45.574,-45.574,-45.574,-45.574,-45.574,-45.573,-45.572,-45.57,-45.568,-45.564,-45.56,-45.554,-45.547,-45.538,-45.527,-45.514,-45.499,-45.482,-45.462,-45.44,-45.415,-45.387,-45.356,-45.322,-45.285,-45.244,-45.2,-45.152,-45.101,-45.045,-44.986,-44.923,-44.855,-44.783,-44.707,-44.627,-44.542,-44.452,-44.357,-44.257,-44.153,-44.043,-43.927,-43.807,-43.681,-43.55,-43.413,-43.271,-43.124,-42.97,-42.811,-42.647,-42.476,-42.3,-42.118,-41.93,-41.735,-41.535,-41.329,-41.116,-40.897,-40.672,-40.441,-40.203,-39.958,-39.707,-39.45,-39.186,-38.915,-38.637,-38.353,-38.062,-37.764,-37.459,-37.147,-36.829,-36.503,-36.17,-35.83,-35.484,-35.131,-34.771,-34.403,-34.028,-33.647,-33.258,-32.862,-32.458,-32.048,-31.63,-31.205,-30.773,-30.334,-29.887,-29.433,-28.972,-28.504,-28.029,-27.547,-27.057,-26.56,-26.057,-25.546,-25.028,-24.503,-23.971,-23.432,-22.886,-22.334,-21.774,-21.208,-20.635,-20.055,-19.469,-18.875,-18.276,-17.67,-17.057,-16.438,-15.813,-15.182,-14.545,-13.901,-13.252,-12.597,-11.936,-11.27,-10.599,-9.922,-9.241,-8.554,-7.863,-7.168,-6.469,-5.765,-5.059,-4.349,-3.636,-2.921,-2.204,-1.485,-0.765,-0.045,0.675,1.395,2.114,2.832,3.549,4.264,4.978,5.691,6.402,7.112,7.82,8.527,9.233,9.938,10.643,11.347,12.051,12.754,13.456,14.159,14.861,15.562,16.264,16.965,17.666,18.368,19.069,19.77,20.471,21.172,21.873,22.574,23.275,23.976,24.677,25.378,26.079,26.78,27.481,28.182,28.883,29.584],"v":[0.0,0.0,0.001,0.004,0.009,0.017,0.027,0.041,0.058,0.079,0.103,0.131,0.162,0.197,0.235,0.276,0.321,0.368,0.419,0.472,0.529,0.587,0.649,0.713,0.779,0.848,0.919,0.992,1.068,1.145,1.225,1.307,1.392,1.478,1.566,1.657,1.75,1.845,1.942,2.042,2.144,2.248,2.352,2.458,2.564,2.672,2.781,2.891,3.003,3.115,3.229,3.344,3.46,3.577,3.696,3.815,3.936,4.058,4.181,4.305,4.431,4.557,4.685,4.814,4.943,5.074,5.206,5.339,5.472,5.607,5.742,5.879,6.016,6.154,6.292,6.432,6.571,6.712,6.853,6.994,7.136,7.278,7.421,7.564,7.707,7.851,7.994,8.138,8.282,8.426,8.57,8.715,8.859,9.003,9.146,9.29,9.433,9.577,9.72,9.862,10.004,10.146,10.287,10.428,10.568,10.708,10.847,10.985,11.122,11.259,11.395,11.529,11.663,11.796,11.927,12.057,12.186,12.314,12.44,12.564,12.687,12.807,12.926,13.042,13.156,13.267,13.375,13.481,13.582,13.681,13.775,13.864,13.949,14.028,14.101,14.168,14.228,14.28,14.324,14.359,14.385,14.4,14.406,14.402,14.39,14.371,14.348,14.322,14.294,14.265,14.237,14.208,14.181,14.155,14.13,14.107,14.085,14.066,14.05,14.038,14.028,14.02,14.013,14.008,14.004,14.001,13.999,13.997,13.995,13.994,13.993,13.993,13.992,13.992,13.992,13.992,13.992,13.992,13.991,13.991,13.991,13.991,13.991,13.991,13.991],"tcut":7.108,"icut":177.8,"vend":51.5,"vcut":14.41,"vexit":13.99,"ipk":235.9,"tpk":2.274,"ek":3.39,"edrawn":93.6},"100":{"t":[0.0001,0.0501,0.1001,0.1501,0.2001,0.2501,0.3001,0.3501,0.4001,0.4501,0.5002,0.5503,0.6004,0.6505,0.7006,0.7507,0.8008,0.8509,0.901,0.9511,1.0011,1.0511,1.1011,1.1511,1.2011,1.2511,1.3011,1.3511,1.4011,1.4511,1.5011,1.5511,1.6011,1.6511,1.7011,1.7511,1.8011,1.8511,1.9011,1.9511,2.0012,2.0513,2.1014,2.1515,2.2016,2.2517,2.3018,2.3519,2.402,2.4521,2.5022,2.5523,2.6024,2.6525,2.7026,2.7527,2.8028,2.8529,2.903,2.9531,3.0032,3.0533,3.1034,3.1535,3.2036,3.2537,3.3038,3.3539,3.404,3.4541,3.5042,3.5543,3.6044,3.6545,3.7046,3.7547,3.8048,3.8549,3.905,3.955,4.005,4.055,4.105,4.155,4.205,4.255,4.305,4.355,4.405,4.455,4.505,4.555,4.605,4.655,4.705,4.755,4.805,4.855,4.905,4.955,5.005,5.055,5.105,5.155,5.205,5.255,5.305,5.355,5.405,5.455,5.505,5.555,5.605,5.655,5.705,5.755,5.805,5.855,5.905,5.955,6.005,6.055,6.105,6.155,6.205,6.255,6.305,6.355,6.405,6.455,6.505,6.555,6.605,6.655,6.705,6.755,6.805,6.855,6.905,6.955,7.005,7.055,7.105,7.155,7.205,7.255,7.305,7.355,7.405,7.455,7.505,7.555,7.605,7.655,7.705,7.755,7.805,7.8551,7.9052,7.9553,8.0054,8.0555,8.1056,8.1557,8.2058,8.2559,8.306,8.3561,8.4062,8.4563],"i":[0.0,23.2,44.6,64.6,83.1,100.4,116.3,131.2,144.9,157.7,169.5,180.5,190.7,200.1,208.8,216.8,224.2,231.0,237.3,243.2,248.5,253.4,257.9,262.0,265.8,269.2,272.3,275.2,277.8,280.1,282.2,284.1,285.8,287.3,288.7,289.9,290.9,291.8,292.5,293.2,293.7,294.1,294.5,294.7,294.8,294.9,294.9,294.8,294.7,294.5,294.3,294.0,293.6,293.2,292.8,292.3,291.8,291.3,290.7,290.1,289.5,288.9,288.2,287.5,286.8,286.1,285.4,284.6,283.8,283.1,282.3,281.5,280.7,279.9,279.0,278.2,277.4,276.5,275.7,274.8,274.0,273.1,272.3,271.4,270.6,269.7,268.8,268.0,267.1,266.2,265.3,264.5,263.6,262.7,261.9,261.0,260.1,259.3,258.4,257.5,256.7,255.8,254.9,254.1,253.2,252.4,251.5,250.7,249.8,249.0,248.1,247.3,246.4,245.6,244.8,243.9,243.1,242.3,241.4,240.6,239.8,239.0,238.1,237.3,236.5,226.4,203.3,182.6,163.9,147.2,132.1,118.5,106.4,95.4,85.6,76.7,68.8,61.6,55.2,49.4,44.2,39.5,35.3,31.6,28.2,25.1,22.4,19.9,17.7,15.7,13.9,12.3,10.9,9.6,8.4,7.3,6.4,5.5,4.8,4.1,3.5,2.9,2.4,2.0,1.6,1.2,0.9,0.6,0.3,0.1],"vc":[100.0,99.99,99.95,99.9,99.83,99.73,99.62,99.5,99.36,99.21,99.05,98.87,98.69,98.49,98.28,98.07,97.85,97.62,97.39,97.15,96.9,96.65,96.39,96.13,95.87,95.6,95.33,95.06,94.78,94.5,94.22,93.94,93.65,93.36,93.08,92.79,92.5,92.21,91.91,91.62,91.33,91.03,90.74,90.44,90.15,89.85,89.55,89.26,88.96,88.67,88.37,88.08,87.78,87.49,87.2,86.9,86.61,86.32,86.03,85.74,85.44,85.15,84.87,84.58,84.29,84.0,83.72,83.43,83.15,82.86,82.58,82.3,82.01,81.73,81.45,81.17,80.89,80.62,80.34,80.07,79.79,79.52,79.24,78.97,78.7,78.43,78.16,77.89,77.63,77.36,77.09,76.83,76.56,76.3,76.04,75.78,75.52,75.26,75.0,74.74,74.48,74.23,73.97,73.72,73.46,73.21,72.96,72.71,72.46,72.21,71.96,71.71,71.46,71.22,70.97,70.73,70.48,70.24,70.0,69.76,69.52,69.28,69.04,68.8,68.56,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42,68.42],"x":[-45.574,-45.574,-45.574,-45.574,-45.573,-45.572,-45.571,-45.568,-45.564,-45.559,-45.552,-45.543,-45.531,-45.517,-45.5,-45.48,-45.457,-45.43,-45.399,-45.364,-45.324,-45.28,-45.232,-45.178,-45.119,-45.055,-44.985,-44.91,-44.829,-44.742,-44.65,-44.552,-44.448,-44.337,-44.221,-44.098,-43.969,-43.834,-43.692,-43.543,-43.387,-43.225,-43.055,-42.879,-42.695,-42.504,-42.306,-42.1,-41.887,-41.666,-41.438,-41.201,-40.957,-40.705,-40.445,-40.177,-39.9,-39.615,-39.322,-39.02,-38.71,-38.391,-38.063,-37.726,-37.381,-37.027,-36.664,-36.292,-35.911,-35.52,-35.121,-34.712,-34.295,-33.867,-33.431,-32.985,-32.531,-32.066,-31.593,-31.11,-30.619,-30.118,-29.608,-29.089,-28.56,-28.022,-27.475,-26.918,-26.352,-25.777,-25.193,-24.599,-23.997,-23.385,-22.764,-22.134,-21.496,-20.848,-20.192,-19.527,-18.853,-18.171,-17.48,-16.78,-16.073,-15.357,-14.634,-13.902,-13.163,-12.416,-11.662,-10.9,-10.132,-9.357,-8.576,-7.789,-6.995,-6.197,-5.394,-4.586,-3.774,-2.96,-2.142,-1.322,-0.502,0.319,1.14,1.96,2.779,3.596,4.411,5.224,6.035,6.843,7.65,8.455,9.258,10.059,10.858,11.656,12.452,13.247,14.041,14.834,15.627,16.418,17.209,18.0,18.791,19.581,20.371,21.161,21.951,22.741,23.531,24.321,25.11,25.902,26.693,27.484,28.275,29.066,29.858,30.649,31.44,32.231,33.023,33.814,34.605,35.396],"v":[0.0,0.0,0.002,0.006,0.014,0.026,0.042,0.064,0.091,0.123,0.161,0.205,0.254,0.308,0.368,0.433,0.503,0.578,0.658,0.743,0.832,0.926,1.024,1.127,1.232,1.339,1.448,1.559,1.673,1.788,1.904,2.023,2.144,2.266,2.391,2.517,2.645,2.775,2.907,3.04,3.176,3.314,3.453,3.595,3.738,3.883,4.031,4.18,4.331,4.483,4.638,4.794,4.953,5.113,5.275,5.438,5.604,5.77,5.939,6.109,6.28,6.453,6.628,6.803,6.98,7.158,7.337,7.518,7.699,7.881,8.064,8.247,8.432,8.617,8.802,8.988,9.174,9.361,9.548,9.734,9.921,10.108,10.295,10.481,10.668,10.854,11.04,11.225,11.41,11.594,11.778,11.961,12.143,12.325,12.505,12.684,12.863,13.039,13.215,13.389,13.561,13.732,13.901,14.067,14.232,14.393,14.553,14.709,14.861,15.011,15.156,15.297,15.433,15.563,15.688,15.806,15.917,16.019,16.112,16.195,16.267,16.326,16.373,16.405,16.422,16.423,16.411,16.388,16.357,16.32,16.28,16.238,16.196,16.154,16.113,16.075,16.038,16.004,15.971,15.942,15.914,15.889,15.869,15.852,15.839,15.828,15.82,15.814,15.809,15.805,15.802,15.799,15.798,15.796,15.795,15.795,15.794,15.794,15.793,15.793,15.793,15.793,15.793,15.793,15.793,15.793,15.793,15.793,15.793,15.793],"tcut":6.236,"icut":236.0,"vend":68.4,"vcut":16.42,"vexit":15.79,"ipk":294.9,"tpk":2.274,"ek":4.31,"edrawn":133.0},"120":{"t":[0.0001,0.0501,0.1001,0.1501,0.2001,0.2501,0.3001,0.3501,0.4001,0.4501,0.5002,0.5503,0.6004,0.6505,0.7006,0.7507,0.8008,0.8509,0.901,0.9511,1.0011,1.0511,1.1011,1.1511,1.2011,1.2511,1.3011,1.3511,1.4011,1.4511,1.5011,1.5511,1.6011,1.6511,1.7011,1.7511,1.8011,1.8511,1.9011,1.9511,2.0012,2.0513,2.1014,2.1515,2.2016,2.2517,2.3018,2.3519,2.402,2.4521,2.5022,2.5523,2.6024,2.6525,2.7026,2.7527,2.8028,2.8529,2.903,2.9531,3.0032,3.0533,3.1034,3.1535,3.2036,3.2537,3.3038,3.3539,3.404,3.4541,3.5042,3.5543,3.6044,3.6545,3.7046,3.7547,3.8048,3.8549,3.905,3.955,4.005,4.055,4.105,4.155,4.205,4.255,4.305,4.355,4.405,4.455,4.505,4.555,4.605,4.655,4.705,4.755,4.805,4.855,4.905,4.955,5.005,5.055,5.105,5.155,5.205,5.255,5.305,5.355,5.405,5.455,5.505,5.555,5.605,5.655,5.705,5.755,5.805,5.855,5.905,5.955,6.005,6.055,6.105,6.155,6.205,6.255,6.305,6.355,6.405,6.455,6.505,6.555,6.605,6.655,6.705,6.755,6.805,6.855,6.905,6.955,7.005,7.055,7.105,7.155,7.205,7.255,7.305,7.355,7.405,7.455,7.505,7.555,7.605,7.655,7.705,7.755,7.805,7.8551,7.9052,7.9553],"i":[0.1,27.8,53.6,77.5,99.8,120.4,139.6,157.4,173.9,189.2,203.5,216.6,228.8,240.1,250.5,260.2,269.0,277.3,284.8,291.8,298.2,304.1,309.4,314.4,318.9,323.0,326.8,330.2,333.3,336.1,338.7,341.0,343.0,344.8,346.4,347.8,349.1,350.1,351.1,351.8,352.5,353.0,353.4,353.6,353.8,353.9,353.9,353.8,353.6,353.4,353.1,352.7,352.3,351.9,351.3,350.8,350.2,349.5,348.9,348.1,347.4,346.6,345.8,345.0,344.2,343.3,342.4,341.5,340.6,339.7,338.7,337.8,336.8,335.8,334.8,333.9,332.8,331.8,330.8,329.8,328.8,327.8,326.7,325.7,324.7,323.6,322.6,321.5,320.5,319.5,318.4,317.4,316.3,315.3,314.2,313.2,312.2,311.1,310.1,309.0,308.0,307.0,305.9,304.9,303.9,302.8,301.8,300.8,299.8,298.8,297.7,296.7,295.7,294.7,268.1,240.8,216.3,194.2,174.4,156.6,140.6,126.1,113.2,101.6,91.1,81.7,73.2,65.6,58.8,52.7,47.1,42.2,37.7,33.7,30.1,26.8,23.9,21.3,18.9,16.8,14.9,13.2,11.7,10.3,9.0,7.9,6.9,6.0,5.2,4.5,3.8,3.2,2.7,2.2,1.8,1.4,1.1,0.7,0.5,0.2],"vc":[120.0,119.99,119.94,119.88,119.79,119.68,119.55,119.4,119.23,119.05,118.86,118.65,118.42,118.19,117.94,117.69,117.42,117.15,116.86,116.58,116.28,115.98,115.67,115.36,115.04,114.72,114.4,114.07,113.74,113.4,113.06,112.72,112.38,112.04,111.69,111.34,111.0,110.65,110.3,109.94,109.59,109.24,108.88,108.53,108.17,107.82,107.47,107.11,106.76,106.4,106.05,105.69,105.34,104.99,104.64,104.28,103.93,103.58,103.23,102.88,102.53,102.19,101.84,101.49,101.15,100.8,100.46,100.12,99.77,99.43,99.09,98.75,98.42,98.08,97.74,97.41,97.07,96.74,96.41,96.08,95.75,95.42,95.09,94.77,94.44,94.12,93.79,93.47,93.15,92.83,92.51,92.19,91.88,91.56,91.25,90.93,90.62,90.31,90.0,89.69,89.38,89.07,88.76,88.46,88.15,87.85,87.55,87.25,86.95,86.65,86.35,86.05,85.76,85.46,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42,85.42],"x":[-45.574,-45.574,-45.574,-45.574,-45.573,-45.572,-45.569,-45.565,-45.56,-45.552,-45.542,-45.529,-45.512,-45.492,-45.467,-45.439,-45.405,-45.366,-45.321,-45.271,-45.215,-45.153,-45.086,-45.012,-44.932,-44.845,-44.751,-44.651,-44.544,-44.43,-44.309,-44.18,-44.044,-43.901,-43.75,-43.591,-43.424,-43.249,-43.066,-42.874,-42.673,-42.464,-42.246,-42.019,-41.783,-41.538,-41.284,-41.02,-40.747,-40.463,-40.17,-39.867,-39.554,-39.231,-38.898,-38.554,-38.199,-37.834,-37.458,-37.072,-36.674,-36.266,-35.847,-35.416,-34.974,-34.522,-34.057,-33.582,-33.095,-32.597,-32.087,-31.566,-31.033,-30.489,-29.934,-29.366,-28.788,-28.198,-27.596,-26.984,-26.361,-25.726,-25.08,-24.423,-23.755,-23.075,-22.384,-21.683,-20.97,-20.246,-19.511,-18.766,-18.01,-17.244,-16.467,-15.681,-14.884,-14.077,-13.261,-12.435,-11.6,-10.757,-9.904,-9.044,-8.176,-7.3,-6.418,-5.529,-4.635,-3.736,-2.833,-1.927,-1.018,-0.108,0.801,1.71,2.618,3.523,4.426,5.326,6.223,7.117,8.009,8.898,9.784,10.668,11.55,12.429,13.307,14.183,15.057,15.929,16.801,17.671,18.541,19.41,20.278,21.146,22.014,22.881,23.748,24.615,25.482,26.349,27.216,28.083,28.95,29.817,30.684,31.55,32.417,33.284,34.151,35.017,35.884,36.751,37.618,38.486,39.355,40.223],"v":[0.0,0.0,0.003,0.009,0.02,0.037,0.061,0.092,0.131,0.178,0.232,0.295,0.366,0.445,0.531,0.626,0.727,0.834,0.944,1.057,1.174,1.293,1.416,1.541,1.67,1.801,1.935,2.071,2.21,2.352,2.497,2.644,2.794,2.946,3.101,3.259,3.419,3.582,3.748,3.917,4.088,4.262,4.439,4.618,4.8,4.985,5.172,5.362,5.555,5.75,5.947,6.147,6.349,6.554,6.76,6.969,7.18,7.393,7.607,7.823,8.041,8.261,8.482,8.704,8.927,9.152,9.378,9.604,9.831,10.059,10.288,10.516,10.746,10.975,11.205,11.435,11.664,11.893,12.122,12.351,12.578,12.805,13.031,13.257,13.481,13.704,13.926,14.147,14.366,14.583,14.798,15.011,15.222,15.43,15.635,15.837,16.036,16.23,16.421,16.606,16.786,16.96,17.128,17.288,17.439,17.581,17.711,17.83,17.935,18.025,18.097,18.151,18.185,18.198,18.191,18.166,18.128,18.081,18.029,17.973,17.916,17.859,17.804,17.751,17.702,17.655,17.611,17.57,17.533,17.499,17.468,17.439,17.416,17.398,17.383,17.372,17.363,17.356,17.351,17.347,17.344,17.342,17.34,17.338,17.337,17.337,17.336,17.336,17.336,17.335,17.335,17.335,17.335,17.335,17.335,17.335,17.335,17.335,17.335,17.335],"tcut":5.661,"icut":294.6,"vend":85.4,"vcut":18.2,"vexit":17.33,"ipk":353.9,"tpk":2.274,"ek":5.2,"edrawn":177.6},"126":{"t":[0.0001,0.0501,0.1001,0.1501,0.2001,0.2501,0.3001,0.3501,0.4001,0.4501,0.5002,0.5503,0.6004,0.6505,0.7006,0.7507,0.8008,0.8509,0.901,0.9511,1.0011,1.0511,1.1011,1.1511,1.2011,1.2511,1.3011,1.3511,1.4011,1.4511,1.5011,1.5511,1.6011,1.6511,1.7011,1.7511,1.8011,1.8511,1.9011,1.9511,2.0012,2.0513,2.1014,2.1515,2.2016,2.2517,2.3018,2.3519,2.402,2.4521,2.5022,2.5523,2.6024,2.6525,2.7026,2.7527,2.8028,2.8529,2.903,2.9531,3.0032,3.0533,3.1034,3.1535,3.2036,3.2537,3.3038,3.3539,3.404,3.4541,3.5042,3.5543,3.6044,3.6545,3.7046,3.7547,3.8048,3.8549,3.905,3.955,4.005,4.055,4.105,4.155,4.205,4.255,4.305,4.355,4.405,4.455,4.505,4.555,4.605,4.655,4.705,4.755,4.805,4.855,4.905,4.955,5.005,5.055,5.105,5.155,5.205,5.255,5.305,5.355,5.405,5.455,5.505,5.555,5.605,5.655,5.705,5.755,5.805,5.855,5.905,5.955,6.005,6.055,6.105,6.155,6.205,6.255,6.305,6.355,6.405,6.455,6.505,6.555,6.605,6.655,6.705,6.755,6.805,6.855,6.905,6.955,7.005,7.055,7.105,7.155,7.205,7.255,7.305,7.355,7.405,7.455,7.505,7.555,7.605,7.655,7.705,7.755,7.805,7.8551],"i":[0.1,29.2,56.2,81.4,104.8,126.5,146.6,165.3,182.6,198.7,213.6,227.5,240.3,252.1,263.0,273.2,282.5,291.1,299.1,306.4,313.1,319.3,324.9,330.1,334.8,339.2,343.1,346.7,350.0,352.9,355.6,358.0,360.1,362.1,363.7,365.2,366.5,367.7,368.6,369.4,370.1,370.6,371.0,371.3,371.5,371.6,371.6,371.5,371.3,371.1,370.8,370.4,369.9,369.5,368.9,368.3,367.7,367.0,366.3,365.6,364.8,364.0,363.1,362.3,361.4,360.5,359.5,358.6,357.6,356.7,355.7,354.7,353.6,352.6,351.6,350.5,349.5,348.4,347.4,346.3,345.2,344.1,343.1,342.0,340.9,339.8,338.7,337.6,336.5,335.4,334.3,333.2,332.1,331.0,329.9,328.9,327.8,326.7,325.6,324.5,323.4,322.3,321.2,320.1,319.1,318.0,316.9,315.8,314.8,313.7,312.6,290.7,261.1,234.6,210.7,189.2,169.9,152.5,136.9,122.9,110.2,98.9,88.7,79.5,71.3,63.9,57.2,51.3,45.9,41.0,36.7,32.8,29.3,26.1,23.3,20.7,18.4,16.3,14.5,12.8,11.3,10.0,8.8,7.7,6.7,5.8,5.0,4.3,3.7,3.1,2.6,2.1,1.7,1.3,1.0,0.7,0.4,0.2],"vc":[126.0,125.99,125.94,125.87,125.78,125.66,125.53,125.37,125.2,125.01,124.8,124.58,124.34,124.1,123.84,123.57,123.29,123.0,122.71,122.4,122.09,121.78,121.46,121.13,120.8,120.46,120.12,119.77,119.42,119.07,118.72,118.36,118.0,117.64,117.28,116.91,116.55,116.18,115.81,115.44,115.07,114.7,114.33,113.96,113.58,113.21,112.84,112.47,112.09,111.72,111.35,110.98,110.61,110.24,109.87,109.5,109.13,108.76,108.39,108.03,107.66,107.29,106.93,106.57,106.2,105.84,105.48,105.12,104.76,104.4,104.05,103.69,103.34,102.98,102.63,102.28,101.93,101.58,101.23,100.88,100.54,100.19,99.85,99.51,99.16,98.82,98.48,98.15,97.81,97.47,97.14,96.8,96.47,96.14,95.81,95.48,95.15,94.82,94.5,94.17,93.85,93.52,93.2,92.88,92.56,92.24,91.93,91.61,91.29,90.98,90.67,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56,90.56],"x":[-45.574,-45.574,-45.574,-45.574,-45.573,-45.571,-45.569,-45.564,-45.558,-45.55,-45.539,-45.524,-45.506,-45.483,-45.456,-45.425,-45.387,-45.345,-45.296,-45.242,-45.181,-45.115,-45.042,-44.962,-44.876,-44.783,-44.683,-44.576,-44.462,-44.34,-44.21,-44.073,-43.928,-43.775,-43.614,-43.445,-43.267,-43.08,-42.885,-42.681,-42.467,-42.244,-42.012,-41.77,-41.519,-41.258,-40.987,-40.706,-40.414,-40.112,-39.8,-39.477,-39.144,-38.799,-38.444,-38.077,-37.7,-37.311,-36.91,-36.498,-36.075,-35.64,-35.193,-34.734,-34.264,-33.781,-33.287,-32.781,-32.262,-31.732,-31.189,-30.634,-30.067,-29.488,-28.897,-28.294,-27.679,-27.051,-26.411,-25.761,-25.099,-24.424,-23.738,-23.04,-22.331,-21.609,-20.876,-20.132,-19.376,-18.608,-17.83,-17.04,-16.24,-15.429,-14.607,-13.775,-12.933,-12.082,-11.22,-10.349,-9.47,-8.582,-7.686,-6.782,-5.872,-4.955,-4.033,-3.107,-2.177,-1.244,-0.309,0.625,1.559,2.492,3.422,4.35,5.275,6.196,7.115,8.03,8.943,9.853,10.76,11.665,12.567,13.468,14.366,15.263,16.158,17.051,17.943,18.835,19.725,20.615,21.505,22.394,23.283,24.172,25.06,25.948,26.837,27.725,28.613,29.501,30.389,31.278,32.166,33.054,33.942,34.83,35.718,36.606,37.494,38.382,39.27,40.158,41.046,41.936],"v":[0.0,0.0,0.003,0.01,0.022,0.041,0.067,0.102,0.145,0.196,0.256,0.326,0.404,0.491,0.586,0.69,0.798,0.91,1.026,1.145,1.268,1.394,1.523,1.655,1.791,1.929,2.071,2.215,2.362,2.512,2.665,2.821,2.98,3.142,3.306,3.474,3.644,3.817,3.994,4.173,4.355,4.541,4.729,4.92,5.114,5.311,5.511,5.713,5.919,6.127,6.337,6.55,6.766,6.984,7.204,7.427,7.651,7.878,8.106,8.336,8.568,8.802,9.036,9.273,9.51,9.748,9.987,10.228,10.468,10.71,10.951,11.194,11.436,11.678,11.921,12.163,12.405,12.646,12.887,13.127,13.366,13.604,13.841,14.077,14.311,14.544,14.776,15.005,15.232,15.457,15.679,15.899,16.115,16.327,16.536,16.741,16.94,17.134,17.322,17.504,17.677,17.842,17.996,18.14,18.271,18.388,18.488,18.571,18.634,18.676,18.695,18.692,18.668,18.63,18.581,18.525,18.465,18.403,18.342,18.282,18.225,18.17,18.119,18.071,18.027,17.987,17.949,17.915,17.884,17.857,17.835,17.818,17.805,17.794,17.786,17.78,17.775,17.772,17.769,17.767,17.765,17.764,17.763,17.763,17.762,17.762,17.762,17.761,17.761,17.761,17.761,17.761,17.761,17.761,17.761,17.761,17.761,17.761],"tcut":5.522,"icut":312.3,"vend":90.6,"vcut":18.7,"vexit":17.76,"ipk":371.6,"tpk":2.274,"ek":5.46,"edrawn":191.9}};
+const VOLTS = [40, 60, 80, 100, 120, 126];
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ------------------------------------------------------------------ scene
+const stage = document.getElementById("stage");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+stage.prepend(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.style.position = "absolute";
+labelRenderer.domElement.style.inset = "0";
+labelRenderer.domElement.style.pointerEvents = "none";
+stage.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 1, 9000);
+const HOME = { pos: [470, 430, 690], tgt: [50, 30, -70] };
+camera.position.set(...HOME.pos);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(...HOME.tgt);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.minDistance = 60;
+controls.maxDistance = 1700;
+
+// A neutral studio room lights the scene by reflection, so the metals have something to mirror.
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x30343c, 0.35));
+const sun = new THREE.DirectionalLight(0xfff0dc, 2.0);      // the bench lamp
+sun.position.set(240, 460, 280);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.5;
+Object.assign(sun.shadow.camera, { left: -480, right: 480, top: 480, bottom: -480, near: 10, far: 1300 });
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0x8fb0ff, 0.45);     // cool fill from the back left
+fill.position.set(-320, 220, -300);
+scene.add(fill);
+
+function canvasTex(w, h, draw) {
+  const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+  draw(cv.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+// backdrop: a dim room. The dome is haze-coloured at the horizon and dark overhead, and the fog is the same
+// haze, so the floor fades into the wall without a seam.
+{
+  const haze = css("--stage-a"), dark = css("--stage-b");
+  scene.background = new THREE.Color(haze);
+  scene.fog = new THREE.Fog(new THREE.Color(haze), 1500, 4200);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(4400, 32, 24), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map: canvasTex(8, 512, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, dark); g.addColorStop(0.3, dark); g.addColorStop(0.5, haze); g.addColorStop(1, haze);
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+  }) }));
+  dome.renderOrder = -1; scene.add(dome);
+}
+
+// Bloom: only light well above white glows (the coil under current, the IR beams, the current beads, displays).
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+composer.setPixelRatio(renderer.getPixelRatio());
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.3, 1.9));
+composer.addPass(new OutputPass());
+
+// ------------------------------------------------------------------ materials
+const M = {
+  plate: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+  alu: new THREE.MeshStandardMaterial({ color: 0xb9bec5, roughness: 0.4, metalness: 0.6 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xc9a54a, roughness: 0.35, metalness: 0.7 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.55 }),
+  can: new THREE.MeshStandardMaterial({ color: 0x23395d, roughness: 0.45 }),
+  canTop: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.4, metalness: 0.5 }),
+  stripe: new THREE.MeshStandardMaterial({ color: 0xd9dee5, roughness: 0.5 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xb08d3c, roughness: 0.3, metalness: 0.8 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x6b7178, roughness: 0.35, metalness: 0.85 }),
+  pcb: new THREE.MeshStandardMaterial({ color: 0x1f5d3a, roughness: 0.6 }),
+  pcbBlue: new THREE.MeshStandardMaterial({ color: 0x1f3a6b, roughness: 0.6 }),
+  chip: new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5 }),
+  red: new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.5, emissive: 0x000000 }),
+  blk: new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.5, emissive: 0x000000 }),
+  sig: new THREE.MeshStandardMaterial({ color: 0xd4a017, roughness: 0.5 }),
+  thin: new THREE.MeshStandardMaterial({ color: 0x7a7f87, roughness: 0.5 }),
+  resistor: new THREE.MeshStandardMaterial({ color: 0xd8c39a, roughness: 0.6 }),
+  box: new THREE.MeshStandardMaterial({ color: 0x8b6b45, roughness: 0.9 }),
+  foam: new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 1 }),
+  supply: new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.5 }),
+  print: new THREE.MeshStandardMaterial({ color: 0x2fb5a3, roughness: 0.55 }),   // 3D-printed parts
+  white: new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.6 }),
+  bench: new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.62 }),      // dark slate table top, as in the build photos
+  lug: new THREE.MeshStandardMaterial({ color: 0xc88b4a, roughness: 0.35, metalness: 0.8 }),
+  mmYellow: new THREE.MeshStandardMaterial({ color: 0xe8641b, roughness: 0.6 }),     // the meter's orange holster
+  anod: new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.42, metalness: 0.7 }),   // black anodized aluminium
+  deck: new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.8 }),
+  floor: new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 1 }),
+  sleevePlain: new THREE.MeshStandardMaterial({ color: 0x1c57c4, roughness: 0.36, metalness: 0.15 }),
+  sleeveDark: new THREE.MeshStandardMaterial({ color: 0x123c8c, roughness: 0.5, metalness: 0.15 }),
+};
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 40); // keeps z < 40 (back half of the barrel axis)
+const barrelMat = new THREE.MeshStandardMaterial({ color: 0x9cc6e8, roughness: 0.15, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+// plywood: pale face veneer with long grain; darker glue lines on the edges
+{
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  M.plate.map = canvasTex(1024, 1024, (c, w, h) => {
+    c.fillStyle = "#d8bd92"; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 620; i++) {
+      const y = rnd() * h, len = 240 + rnd() * 900, x = rnd() * w - 200;
+      c.strokeStyle = `rgba(${110 + rnd() * 60 | 0},${78 + rnd() * 40 | 0},${40 + rnd() * 30 | 0},${0.05 + rnd() * 0.13})`;
+      c.lineWidth = 0.6 + rnd() * 2.4;
+      c.beginPath(); c.moveTo(x, y);
+      c.bezierCurveTo(x + len / 3, y + (rnd() - 0.5) * 16, x + 2 * len / 3, y + (rnd() - 0.5) * 16, x + len, y + (rnd() - 0.5) * 12); c.stroke();
+    }
+  });
+  M.plateEdge = new THREE.MeshStandardMaterial({ roughness: 0.85, map: canvasTex(8, 64, (c, w, h) => {
+    for (let k = 0; k < 5; k++) { c.fillStyle = k % 2 ? "#9c7a4e" : "#d3b88d"; c.fillRect(0, k * h / 5, w, h / 5 + 1); }
+  }) });
+  // capacitor sleeve: blue PVC with the print from the real cans; u = 0 faces +z, text sits between +z and +x
+  M.sleeve = new THREE.MeshStandardMaterial({ roughness: 0.36, metalness: 0.15, map: canvasTex(2048, 720, (c, w, h) => {
+    c.fillStyle = "#1c57c4"; c.fillRect(0, 0, w, h);
+    c.fillStyle = "#e3eaf6"; c.fillRect(w * 0.275, 0, 96, h);                       // the light stripe down the − side
+    c.fillStyle = "#1c57c4"; for (let y = 60; y < h; y += 150) c.fillRect(w * 0.275 + 24, y, 48, 14);
+    c.fillStyle = "#eef3ff"; c.textAlign = "center";
+    // everything above y = 400 px shows; the printed cup hides the rest
+    c.font = "600 28px 'IBM Plex Sans', Arial, sans-serif"; c.fillText("ALUMINUM ELECTROLYTIC", w * 0.125, 90);
+    c.font = "500 34px 'IBM Plex Mono', monospace"; c.fillText("036D   85°C", w * 0.125, 150);
+    c.font = "600 62px 'IBM Plex Sans', Arial, sans-serif"; c.fillText("63 V  100000 µF", w * 0.125, 232);
+    c.font = "500 34px 'IBM Plex Mono', monospace"; c.fillText("64M34L 02", w * 0.125, 288);
+    c.font = "600 32px 'IBM Plex Sans', Arial, sans-serif"; c.fillText("+ POSITIVE", w * 0.125, 345);
+  }) });
+}
+const copperMats = [0xd27a3c, 0xc96e31, 0xdb8748, 0xc4682c].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.32, metalness: 0.75, emissive: 0xff5a1f, emissiveIntensity: 0 }));
+
+// ------------------------------------------------------------------ parts registry (hover info)
+const pickables = [], roots = [];
+function part(obj, info, tagPos, isNew = false) {
+  info.isNew = isNew;
+  obj.userData.info = info; obj.userData.baseY = obj.position.y; roots.push(obj);
+  obj.traverse(o => { if (o.isMesh) { o.userData.info = info; o.userData.root = obj; o.castShadow = true; o.receiveShadow = true; pickables.push(o); } });
+  scene.add(obj);
+  return obj;
+}
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+function box(w, h, d, mat, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; }
+function cyl(r, h, mat, x, y, z, seg = 32) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat); m.position.set(x, y, z); return m; }
+function group(...kids) { const g = new THREE.Group(); kids.forEach(k => g.add(k)); return g; }
+
+// Coordinates: millimetres. x runs breech to muzzle, y up, z toward the viewer.
+const AX = 46;          // barrel axis height above the plate top
+const BZ = 40;          // barrel axis z
+const L = 45.6;         // coil and slug length
+const COIL_X0 = -L / 2; // coil entrance; coil centre at x = 0
+const RI = 9.15, DEPTH = 4.38, LAYERS = 4, TURNS = 41, PITCH_AX = L / TURNS, PITCH_R = DEPTH / LAYERS;
+
+// ------------------------------------------------------------------ base plate
+const plate = new THREE.Mesh(new THREE.BoxGeometry(500, 10, 360), [M.plateEdge, M.plateEdge, M.plate, M.plate, M.plateEdge, M.plateEdge]);
+plate.position.set(0, -5, -60);
+plate.receiveShadow = true;
+{
+  // the table the plate sits on, its legs, and the floor of the room far below
+  const top = box(1500, 28, 1100, M.bench, 100, -24, -90); top.receiveShadow = true; scene.add(top);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) scene.add(box(60, 700, 60, M.bench, 100 + sx * 690, -388, -90 + sz * 490));
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(4600, 64), M.floor); floor.rotation.x = -Math.PI / 2; floor.position.y = -738; scene.add(floor);
+}
+part(plate, { name: "Base plate", spec: "500 × 360 mm, 10 mm plywood", role: "Everything bolts to it. The pulse loop stays on one side, the charger off the plate." });
+
+// ------------------------------------------------------------------ barrel
+{
+  // two clear pieces butted against the printed spool's flanges (the spool core is the barrel through the coil)
+  const SPOOL_END = L / 2 + 1.5;   // tubes sit 1 mm deep in the disc pockets
+  const tube = (x0, len) => {
+    const prof = [new THREE.Vector2(6.0, 0), new THREE.Vector2(8.0, 0), new THREE.Vector2(8.0, len), new THREE.Vector2(6.0, len)];
+    const t = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), barrelMat);
+    t.rotation.z = -Math.PI / 2; t.position.set(x0, AX, BZ); return t;
+  };
+  const m = group(tube(-150, 300));
+  // barrel holder, to the part drawing: 58 × 20 × 5 foot, 26 × 15 upright with an R13 top, Ø16.3 hole centred 46 mm up
+  const sup = (x) => {
+    const sh = new THREE.Shape(); sh.moveTo(-13, 5); sh.lineTo(13, 5); sh.lineTo(13, AX); sh.absarc(0, AX, 13, 0, Math.PI, false); sh.lineTo(-13, 5);
+    const hole = new THREE.Path(); hole.absarc(0, AX, 8.15, 0, Math.PI * 2, true); sh.holes.push(hole);
+    const up = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 15, bevelEnabled: false, curveSegments: 40 }), M.print);
+    up.rotation.y = Math.PI / 2; up.position.set(x - 7.5, 0, BZ);
+    const g = group(up, box(20, 5, 58, M.print, x, 2.5, BZ));
+    for (const s of [-1, 1]) g.add(cyl(3.6, 2.4, M.steel, x, 6.2, BZ + s * 22, 16), cyl(4.6, 0.6, M.steel, x, 5.3, BZ + s * 22, 16));   // M4 pan heads on washers
+    return g;
+  };
+  const s1 = sup(-125), s2 = sup(130);
+  part(m, { name: "Barrel", short: "Barrel", spec: "Clear acrylic, 12 mm bore, 16 mm OD · one piece, 30 cm", role: "Guides the slug. The printed coil holder slides over it and is glued in place. Infrared passes the clear tube, so both optical gates see through it." }, V3(-130, AX + 18, BZ));
+  part(group(s1, s2), { name: "3D-printed barrel supports", short: "Barrel supports", spec: "PETG · 58 × 20 × 5 mm foot, 26 × 15 mm upright, Ø16.3 mm hole centred 46 mm up, 59 mm tall · 2 × M4 through the plywood", role: "Hold the barrel on the axis at both ends, clear of the coil. The tube is a snug fit in the hole with a dab of hot glue; acrylic cracks under a set screw." });
+  barrelMat.clippingPlanes = [];
+}
+
+// ------------------------------------------------------------------ coil: 4 layers × 41 turns of 1.02 mm wire
+const coilMeshes = [];
+let coilGroup;
+{
+  const g = new THREE.Group();
+  coilGroup = g;
+  for (let j = 0; j < LAYERS; j++) {
+    const r = RI + (j + 0.5) * PITCH_R;
+    const geo = new THREE.TorusGeometry(r, 0.51, 6, 40);
+    const inst = new THREE.InstancedMesh(geo, copperMats[j], TURNS);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0));
+    for (let k = 0; k < TURNS; k++) {
+      m4.compose(V3(COIL_X0 + (k + 0.5) * PITCH_AX, AX, BZ), q, V3(1, 1, 1));
+      inst.setMatrixAt(k, m4);
+    }
+    coilMeshes.push(inst);
+    g.add(inst);
+  }
+  // both leads leave at the breech end (even number of layers)
+  part(g, { name: "Coil", short: "Coil · 164 turns", spec: "4 layers × 41 turns, 1.02 mm Cu · L = 209 µH · R = 0.244 Ω · 11.7 m", role: "Each layer is wound the same rotational way; only the axial direction reverses. Peak 372 A gives ≈ 1.50 T at the centre." }, V3(0, AX + 40, BZ));
+}
+
+// ------------------------------------------------------------------ 3D-printed coil former (the spool the winding sits on)
+M.former = M.print.clone(); M.former.side = THREE.DoubleSide;
+{
+  const g = new THREE.Group();
+  const FL = 2.5, FR = 16.5;
+  const prof = [new THREE.Vector2(8.15, 0), new THREE.Vector2(9.15, 0), new THREE.Vector2(9.15, L + 2 * FL), new THREE.Vector2(8.15, L + 2 * FL)];
+  const core = new THREE.Mesh(new THREE.LatheGeometry(prof, 56), M.former);
+  core.rotation.z = -Math.PI / 2; core.position.set(COIL_X0 - FL, AX, BZ); g.add(core);   // 1 mm printed core over the tube
+  for (const x0 of [COIL_X0 - FL, L / 2]) {
+    const sh = new THREE.Shape(); sh.absarc(0, 0, FR, 0, Math.PI * 2, false);
+    const hole = new THREE.Path(); hole.absarc(0, 0, 9.15, 0, Math.PI * 2, true); sh.holes.push(hole);
+    const fl = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: FL, bevelEnabled: false, curveSegments: 56 }), M.former);
+    fl.rotation.y = Math.PI / 2; fl.position.set(x0, AX, BZ); g.add(fl);
+  }
+  part(g, { name: "3D-printed coil former", short: "Coil former", spec: "PETG · one piece: 16.3 mm bore, 1 mm wall (core 18.3 mm OD), 2 × Ø33 mm discs × 2.5 mm, 45.9 mm between discs", role: "The spool the 164 turns wind onto, like a fishing-rod reel. It slides over the tube and is glued, so the coil ID is 18.3 mm and L = 209 µH. The tube inside supports the thin wall while winding." }, null);
+}
+
+// ------------------------------------------------------------------ slug
+const slug = new THREE.Mesh(new THREE.CylinderGeometry(5.55, 5.55, L, 32), M.steel);
+slug.rotation.z = Math.PI / 2;
+const SLUG_START = COIL_X0 - L / 2; // nose at coil entrance
+slug.position.set(SLUG_START, AX, BZ);
+part(slug, { name: "Projectile", short: "Slug · 34.6 g", spec: "7/16 in (11.1 mm) mild steel rod, 45.6 mm long, 34.6 g", role: "Starts with its nose at the coil entrance. 0.45 mm gap per side in the 12 mm bore. Saturates at 0.12 T applied field, far below the coil's 1.50 T." }, null);
+
+// ------------------------------------------------------------------ optical gates: cut-off gate at the coil exit, chronograph gate past the muzzle
+const GATE_X = L / 2 + 6.5;   // just past the coil former's exit flange
+const MUZZLE_X = 150, GATE2_X = MUZZLE_X + 100;
+let beam, beam2;
+function gateFork(x) {
+  const fork = group(
+    box(6, 44, 6, M.black, x, AX, BZ - 16),
+    box(6, 4, 20, M.black, x, AX + 20, BZ - 8),
+    box(6, 4, 20, M.black, x, AX - 20, BZ - 8),
+    cyl(2.5, 5, M.red, x, AX + 15.5, BZ),
+    box(5, 4, 5, M.chip, x, AX - 15.5, BZ),
+    box(10, AX - 22, 10, M.black, x, (AX - 22) / 2, BZ - 16)
+  );
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 28, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.4, 0.35), transparent: true, opacity: 0.85 }));
+  b.position.set(x, AX, BZ); scene.add(b);
+  return [fork, b];
+}
+{
+  const [f1, b1] = gateFork(GATE_X); beam = b1;
+  part(f1, { detail: "gate", name: "Optical gate 1 (cut-off)", short: "Optical gate", spec: "IR LED and phototransistor across the barrel, 6.5 mm past the coil end", role: "When the slug's nose reaches the coil exit its centre is at the coil centre: the beam breaks and the IGBT turns off (≈ 5.52 ms at 126 V)." }, null);
+  const [f2, b2] = gateFork(GATE2_X); beam2 = b2;
+  part(f2, { name: "Optical gate 2 (chronograph)", short: "Speed gate", spec: "Same IR LED and phototransistor, 10 cm past the muzzle", role: "The ESP32 times the slug between the two beams (220 mm apart here) to log the exit speed for every shot." }, null);
+}
+
+// ------------------------------------------------------------------ wiring helper: straight runs on the axes, corners cut at 45 degrees
+// Only two hook-up wire sizes exist on this bench. Radii are drawn at the real outside diameter.
+const W10 = 2.1;   // 10 AWG silicone: 2.59 mm copper (5.26 mm²), about 4.2 mm OD. Pulse loop, series link, IGBT pigtails, flyback loop.
+const W18 = 1.0;   // 18 AWG silicone: 1.02 mm copper (0.82 mm²), about 2.0 mm OD. Everything else.
+const WR = W10;
+const WPATHS = [];      // the corner-cut path of every wire, in the order the wires are made; the current beads run along these
+function segMesh(a, b, r, mat) {
+  const d = b.clone().sub(a), len = d.length();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), mat);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize());
+  return m;
+}
+function wire(pts, r, mat, bend = 5) {
+  const P = pts.map(q => V3(q[0], q[1], q[2]));
+  const out = [P[0]];
+  for (let i = 1; i < P.length - 1; i++) {
+    const a = P[i - 1], b = P[i], c = P[i + 1];
+    const d1 = b.clone().sub(a), d2 = c.clone().sub(b), l1 = d1.length(), l2 = d2.length();
+    if (l1 < 1e-6 || l2 < 1e-6) continue;
+    const u1 = d1.divideScalar(l1), u2 = d2.divideScalar(l2);
+    if (u1.dot(u2) > 0.999) continue;                    // straight through: no corner
+    const k = Math.min(bend, l1 / 2, l2 / 2);
+    out.push(b.clone().addScaledVector(u1, -k), b.clone().addScaledVector(u2, k));
+  }
+  out.push(P[P.length - 1]);
+  (window.__wires = window.__wires || []).push({ pts: out.map(v => v.clone()), r, n: window.__wires ? window.__wires.length : 0 });
+  const g = new THREE.Group();
+  for (let i = 0; i < out.length - 1; i++) if (out[i].distanceTo(out[i + 1]) > 1e-4) g.add(segMesh(out[i], out[i + 1], r, mat));
+  for (let i = 1; i < out.length - 1; i++) { const j = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat); j.position.copy(out[i]); g.add(j); }
+  WPATHS.push(out);
+  return g;
+}
+const pad = (x, y, z, r = 1.6, mat = M.gold) => cyl(r, 1.2, mat, x, y, z, 12);
+
+// ------------------------------------------------------------------ capacitors in series
+const CAP_R = 38.5, CAP_H = 94;   // the real cans, measured: Ø77 × 94 mm
+function capacitor(x, z) {
+  const g = new THREE.Group();
+  const tube = (r, h, y, mat) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 72, 1, true), mat); m.position.set(x, y, z); return m; };
+  g.add(tube(CAP_R, CAP_H - 10, (CAP_H - 10) / 2, M.sleeve));                       // printed sleeve
+  g.add(tube(CAP_R - 1.5, 3, CAP_H - 8.5, M.sleeveDark));                           // the rolled groove under the lip
+  g.add(tube(CAP_R, 7, CAP_H - 3.5, M.sleevePlain));
+  for (const [y, ro, ri] of [[CAP_H - 10, CAP_R, CAP_R - 1.5], [CAP_H - 7, CAP_R, CAP_R - 1.5]]) { const s = annulus(ro, ri, 0.01, M.sleeveDark); s.position.set(x, y, z); g.add(s); }
+  const rim = annulus(CAP_R, CAP_R - 3.5, 1.2, M.canTop); rim.position.set(x, CAP_H - 0.6, z); g.add(rim);   // crimped aluminium rim
+  g.add(cyl(CAP_R - 3.5, 1, M.deck, x, CAP_H - 1.7, z, 72));                       // phenolic deck
+  g.add(cyl(3.2, 1.4, M.black, x, CAP_H - 0.8, z - 22, 16));                       // pressure vent plug
+  for (const s of [-1, 1]) g.add(cyl(6.5, 14, M.alu, x + s * 16, CAP_H + 6, z, 24), cyl(9, 1, M.deck, x + s * 16, CAP_H - 0.9, z, 24));   // screw terminals on their bosses
+  g.add(polarityMark("+", "#d11a1a", x - 16, CAP_H - 0.6, z + 21));                // + terminal is on the left (−x)
+  g.add(polarityMark("−", "#111111", x + 16, CAP_H - 0.6, z + 21));
+  return g;
+}
+// polarity badge printed flat on the can top, just in front of its terminal (clear of the lugs)
+function polarityMark(sym, color, x, y, z, s = 12) {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+  const c = cv.getContext("2d");
+  c.fillStyle = "#ffffff"; c.beginPath(); c.arc(64, 64, 60, 0, 2 * Math.PI); c.fill();
+  c.lineWidth = 6; c.strokeStyle = color; c.stroke();
+  c.fillStyle = color;
+  if (sym === "+") { c.fillRect(56, 26, 16, 76); c.fillRect(26, 56, 76, 16); } else c.fillRect(26, 56, 76, 16);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, roughness: 0.6 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
+  return m;
+}
+const C1X = -175, C2X = -75, CZ = -150, TY = CAP_H + 13;   // TY = top of the terminals
+part(capacitor(C1X, CZ), { detail: "divider", name: "C1", short: "C1 · 0.1 F 63 V", spec: "0.1 F (100 000 µF), 63 V screw-terminal electrolytic, Ø77 × 94 mm · 198.5 J at 63 V", role: "Top half of the series bank. Its + terminal is the bank +; its − links to C2's +." });
+part(capacitor(C2X, CZ), { detail: "divider", name: "C2", short: "C2 · 0.1 F 63 V", spec: "0.1 F (100 000 µF), 63 V screw-terminal electrolytic, Ø77 × 94 mm · 198.5 J at 63 V", role: "Bottom half of the series bank. Its − terminal is the bank −. Together: 0.05 F at 126 V, 397 J." });
+// terminals (C1 is mounted with + on the left and C2 with + on the left too, so the series link between them is short)
+const T = { c1p: V3(C1X - 16, TY, CZ), c1n: V3(C1X + 16, TY, CZ), c2p: V3(C2X - 16, TY, CZ), c2n: V3(C2X + 16, TY, CZ) };
+
+// ------------------------------------------------------------------ real terminations: ring lugs, screws, posts, solder joints
+// A ring lug lies FLAT on the terminal, the screw passes through its ring, and its crimp barrel points
+// sideways; the wire goes straight into the barrel. Lugs on one screw are stacked and fanned out, then a
+// washer, a spring washer and the screw head (or nut) clamp the stack.
+M.insYel = new THREE.MeshStandardMaterial({ color: 0xe8c32a, roughness: 0.55 });   // 12-10 AWG lug insulation
+M.insRed = new THREE.MeshStandardMaterial({ color: 0xc9302c, roughness: 0.55 });   // 22-16 AWG lug insulation
+M.shrink = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.7 });    // heat shrink over solder joints
+M.shrinkR = new THREE.MeshStandardMaterial({ color: 0x8e1f1f, roughness: 0.7 });
+M.term = new THREE.MeshStandardMaterial({ color: 0x2f8f5a, roughness: 0.55 });     // PCB screw terminal blocks
+M.dupont = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.6 });
+M.cap1n = new THREE.MeshStandardMaterial({ color: 0xd9822b, roughness: 0.5 });
+
+const LUG_M5 = { ring: 4.6, hole: 2.7, t: 0.9, tongue: 3.5, barrel: 7.0, br: 2.6, ins: M.insYel };   // 10 AWG, M5 (posts, capacitors)
+const LUG_M4 = { ring: 4.0, hole: 2.2, t: 0.9, tongue: 3.5, barrel: 7.0, br: 2.6, ins: M.insYel };   // 10 AWG, M4 (barrier strip)
+const LUG_SM = { ring: 3.4, hole: 2.2, t: 0.7, tongue: 3.0, barrel: 5.8, br: 1.6, ins: M.insRed };   // 18 AWG (red, 22-16 AWG)
+const lugParts = new THREE.Group(), hwParts = new THREE.Group(), jointParts = new THREE.Group();
+function annulus(ro, ri, t, mat) {
+  const sh = new THREE.Shape(); sh.absarc(0, 0, ro, 0, Math.PI * 2, false);
+  const h = new THREE.Path(); h.absarc(0, 0, ri, 0, Math.PI * 2, true); sh.holes.push(h);
+  const m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false, curveSegments: 24 }), mat);
+  m.rotation.x = -Math.PI / 2; return m;   // extrudes upward (+y) from its position
+}
+// one flat ring lug on a screw at (x, z), bottom face at height y, barrel pointing at angle a (0 = +x, PI/2 = +z)
+function ringLug(x, y, z, a, S) {
+  const d = V3(Math.cos(a), 0, Math.sin(a)), c = V3(x, y, z);
+  const ring = annulus(S.ring, S.hole, S.t, M.lug); ring.position.copy(c); lugParts.add(ring);
+  const tg = box(S.tongue + 1, S.t, S.ring * 1.2, M.lug, 0, 0, 0);
+  tg.position.copy(c).addScaledVector(d, S.ring + S.tongue / 2 - 0.5); tg.position.y = y + S.t / 2; tg.rotation.y = -a; lugParts.add(tg);
+  const ya = y + S.t / 2 + S.br * 0.5;
+  const b0 = c.clone().addScaledVector(d, S.ring + S.tongue); b0.y = ya;
+  const b1 = b0.clone().addScaledVector(d, S.barrel);
+  lugParts.add(segMesh(b0, b1, S.br, M.lug));
+  lugParts.add(segMesh(b0.clone().addScaledVector(d, S.barrel * 0.35), b1, S.br + 0.45, S.ins));
+  return { end: b1, dir: d, y: ya, top: y + S.t, at: k => b1.clone().addScaledVector(d, k) };
+}
+// stack several lugs on one screw; items = [[angle, size], ...] bottom first. Returns the lugs and the top height.
+function lugStack(x, y0, z, items) {
+  let y = y0; const out = [];
+  for (const [a, S] of items) { out.push(ringLug(x, y, z, a, S)); y += S.t + 0.15; }
+  return { lugs: out, top: y };
+}
+// washer + spring washer + pan-head screw on top of a stack
+function screwHead(x, y, z, r = 4.4) {
+  const w = annulus(r + 0.8, r * 0.55, 0.8, M.steel); w.position.set(x, y, z); hwParts.add(w);
+  const sp = new THREE.Mesh(new THREE.TorusGeometry(r * 0.75, 0.45, 6, 18), M.steel); sp.rotation.x = Math.PI / 2; sp.position.set(x, y + 1.25, z); hwParts.add(sp);
+  hwParts.add(cyl(r, 2.8, M.alu, x, y + 3.1, z, 20), box(r * 1.6, 0.5, 0.7, M.black, x, y + 4.5, z));
+}
+// washer + hex nut + the bolt's threaded end on top of a post
+function nutHead(x, y, z) {
+  const w = annulus(5.4, 2.7, 0.9, M.steel); w.position.set(x, y, z); hwParts.add(w);
+  hwParts.add(cyl(4.6, 4, M.alu, x, y + 2.9, z, 6), cyl(2.5, 3, M.alu, x, y + 6.4, z, 12));
+}
+// soldered joint: a sleeve of heat shrink over the end of a leg/tab and the end of the wire
+function joint(a, b, r = 2.1, mat = M.shrink) { jointParts.add(segMesh(V3(...a), V3(...b), r, mat)); }
+
+// ------------------------------------------------------------------ capacitor terminals: everything on the bank lands here
+const capLug = {};
+capLug.c1p = lugStack(T.c1p.x, TY, T.c1p.z, [[Math.PI / 2, LUG_M5], [Math.PI, LUG_SM], [-Math.PI / 2, LUG_SM]]);   // pulse +, charge +, bleeder + & balancing
+capLug.c1n = lugStack(T.c1n.x, TY, T.c1n.z, [[0, LUG_M5], [-Math.PI / 2, LUG_SM]]);                                 // series link, balancing
+capLug.c2p = lugStack(T.c2p.x, TY, T.c2p.z, [[Math.PI, LUG_M5], [-Math.PI / 2, LUG_SM]]);                           // series link, balancing
+capLug.c2n = lugStack(T.c2n.x, TY, T.c2n.z, [[Math.PI / 2, LUG_M5], [-Math.PI / 2, LUG_SM], [0, LUG_SM]]);          // pulse −, bleeder − & balancing, supply −
+for (const k of ["c1p", "c1n", "c2p", "c2n"]) screwHead(T[k].x, capLug[k].top, T[k].z);
+const P = v => [v.x, v.y, v.z];
+
+// balancing resistors: each lies behind its can's terminals; its legs go into the small lugs pointing back
+function balRes(la, lb) {
+  const g = new THREE.Group(), zr = -172, yb = (la.y + lb.y) / 2, mx = (la.end.x + lb.end.x) / 2, hl = 6;
+  const body = cyl(2.2, 2 * hl, M.resistor, mx, yb, zr, 16); body.rotation.z = Math.PI / 2; g.add(body);
+  g.add(wire([P(la.end), [la.end.x, la.y, zr], [mx - hl, yb, zr]], 0.4, M.thin, 2));
+  g.add(wire([[mx + hl, yb, zr], [lb.end.x, lb.y, zr], P(lb.end)], 0.4, M.thin, 2));
+  return g;
+}
+part(group(balRes(capLug.c1p.lugs[2], capLug.c1n.lugs[1]), balRes(capLug.c2p.lugs[1], capLug.c2n.lugs[1])),
+  { name: "Balancing resistors", short: "10 kΩ balancing", spec: "10 kΩ, 1 W, one across each capacitor · 6.3 mA, 0.40 W", role: "Keep the 126 V split 63 / 63 V. Each leg is crimped into a small red ring lug that sits under the capacitor's terminal screw, on top of the heavy lug." });
+
+// ------------------------------------------------------------------ 3D-printed capacitor holders: one cup per can
+{
+  const g = new THREE.Group(), OR = 41.2, IR = 38.8, EAR = 48.2;
+  for (const cx of [C1X, C2X]) {
+    const sh = new THREE.Shape(); sh.absarc(0, 0, OR, 0, Math.PI * 2, false);
+    const hole = new THREE.Path(); hole.absarc(0, 0, IR, 0, Math.PI * 2, true); sh.holes.push(hole);
+    const wall = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 39, bevelEnabled: false, curveSegments: 64 }), M.print);
+    wall.rotation.x = -Math.PI / 2; wall.position.set(cx, 0, CZ); g.add(wall);
+    for (const s of [-1, 1]) {      // the two ears point across the row, each with its M4 screw
+      const e = new THREE.Shape(); e.moveTo(-8, OR - 3); e.lineTo(8, OR - 3); e.lineTo(8, EAR); e.absarc(0, EAR, 8, 0, Math.PI, false); e.lineTo(-8, OR - 3);
+      const ear = new THREE.Mesh(new THREE.ExtrudeGeometry(e, { depth: 5, bevelEnabled: false, curveSegments: 20 }), M.print);
+      ear.rotation.x = -Math.PI / 2; ear.rotation.z = s > 0 ? Math.PI : 0; ear.position.set(cx, 0, CZ); g.add(ear);
+      g.add(cyl(4.6, 0.6, M.steel, cx, 5.3, CZ + s * EAR, 16), cyl(3.6, 2.4, M.steel, cx, 6.2, CZ + s * EAR, 16));
+    }
+  }
+  part(g, { name: "3D-printed capacitor holders", short: "Capacitor holders", spec: "PETG · one cup per can: Ø77.6 mm pocket, 2.4 mm wall, 35 mm deep, 4 mm floor · two 5 mm ears, M4 through the plywood", role: "Each cup grips the bottom third of its can so the pulse's magnetic kick cannot walk it. Measure every can before printing: pocket = can diameter + 0.6 mm." }, null);
+}
+
+// ------------------------------------------------------------------ bleeder: 1 kΩ 25 W on an aluminium plate; wires are soldered to its two tabs
+const BLX = 65, BLZ = -170;
+function ahResistor(cx, cz, plateW, plateD) {   // aluminium-housed wirewound with solder tabs at both ends
+  const g = group(box(plateW, 3, plateD, M.alu, cx, 1.5, cz), box(28, 14, 27, M.gold, cx, 10, cz), box(40, 2, 20, M.gold, cx, 4, cz));
+  for (let i = -2; i <= 2; i++) g.add(box(26, 2.5, 1.6, M.gold, cx, 17.5, cz + i * 5));
+  for (const s of [-1, 1]) {
+    g.add(box(6, 0.8, 4, M.steel, cx + s * 17, 7.5, cz), cyl(0.9, 1, M.black, cx + s * 18, 7.5, cz, 10));   // solder tab with its hole
+    g.add(cyl(2.2, 3, M.black, cx + s * 17, 3.5, cz + 16, 12), cyl(2.2, 3, M.black, cx - s * 17, 3.5, cz - 16, 12));  // the two mounting screws
+  }
+  return g;
+}
+part(ahResistor(BLX, BLZ, 100, 100), { detail: "bleeder", name: "Bank bleeder", short: "Bleeder 1 kΩ 25 W", spec: "1 kΩ, 25 W aluminium-housed · 15.9 W at 126 V · τ = 50 s", role: "Drains the bank from 126 V to under 5 V in about 2.7 min. Its two solder tabs each take two wires: the 18 AWG lead to the bank and the thin divider wire, soldered together and covered in heat shrink." }, null, true);
+joint([BLX - 16, 7.5, BLZ], [BLX - 23, 7.5, BLZ]); joint([BLX + 16, 7.5, BLZ], [BLX + 23, 7.5, BLZ]);
+part(wire([[BLX - 20, 7.5, BLZ], [BLX - 27, 7.5, BLZ], [BLX - 27, 150, BLZ], [BLX - 27, 150, -178], [T.c1p.x, 150, -178], [T.c1p.x, capLug.c1p.lugs[2].y, -178], P(capLug.c1p.lugs[2].end)], W18, M.red),
+  { name: "Bleeder lead (+)", spec: "18 AWG · bleeder tab to C1 + (bank +)", role: "Soldered to the bleeder's tab; crimped into the small red lug on C1 + together with the balancing resistor's leg." });
+part(wire([[BLX + 20, 7.5, BLZ], [BLX + 27, 7.5, BLZ], [BLX + 27, 165, BLZ], [BLX + 27, 165, -183], [T.c2n.x, 165, -183], [T.c2n.x, capLug.c2n.lugs[1].y, -183], P(capLug.c2n.lugs[1].end)], W18, M.blk),
+  { name: "Bleeder lead (−)", spec: "18 AWG · bleeder tab to C2 − (bank −)", role: "Soldered to the bleeder's tab; crimped into the small red lug on C2 − together with the balancing resistor's leg." });
+// series link: a short 10 AWG jumper with a lug at each end
+part(wire([P(capLug.c1n.lugs[0].end), P(capLug.c2p.lugs[0].end)], WR, M.thin),
+  { name: "Series link", spec: "10 AWG jumper, a ring lug crimped on each end · C1 − to C2 +", role: "Puts the two 63 V cans in series: 126 V, 0.05 F." });
+
+// ------------------------------------------------------------------ two IGBTs in parallel on one heatsink
+const IGX = -60, IGZ = -40, PIN_Y = 35.5, PIN_Z = IGZ + 22.5;    // leg tips at z = -17.5
+const IG = [-80, -40];                                             // the two packages' centre x
+const CP = V3(-60, 24, -5);                                        // collector post: nylon standoff + M5 bolt, top of standoff at y = 24
+{
+  const hs = new THREE.Group();
+  hs.add(box(90, 4, 40, M.anod, IGX, 2, IGZ));
+  for (let i = -8; i <= 8; i++) hs.add(box(1.8, 26, 40, M.anod, IGX + i * 5.4, 17, IGZ));
+  hs.add(box(92, 3, 42, M.anod, IGX, 31.5, IGZ));
+  part(hs, { name: "IGBT heatsink", spec: "Black anodized finned aluminium, an insulating pad under each IGBT", role: "Both IGBTs share it so they run at the same temperature, which helps them share current." });
+  const pk = new THREE.Group();
+  for (const cx of IG) {
+    pk.add(box(16, 5, 21, M.chip, cx, 35.5, IGZ), cyl(2, 1.5, M.alu, cx, 38.7, IGZ - 5, 12));
+    for (const dx of [-5.45, 0, 5.45]) pk.add(box(1.2, 1.2, 12, M.alu, cx + dx, PIN_Y, IGZ + 16.5));
+  }
+  part(pk, { name: "IGBTs × 2, in parallel", short: "IGBT × 2", spec: "Each ≥ 200 V; together ≥ 600 A pulse (e.g. 2 × IKQ100N60T, 400 A pulsed each) · see ≈ 154 V at turn-off", role: "Close to fire, open on the optical-gate signal at 5.52 ms. Legs, left to right: gate, collector, emitter. Each leg gets a wire soldered to its tip; nothing bolts to an IGBT leg." });
+  // collector post: hex nylon standoff screwed to the plywood, M5 bolt up through it, three lugs, washer, nut
+  hwParts.add(cyl(3.6, CP.y, M.white, CP.x, CP.y / 2, CP.z, 6));
+  const cp = lugStack(CP.x, CP.y, CP.z, [[Math.PI, LUG_M5], [0, LUG_M5], [Math.PI / 2, LUG_M5]]);   // C1 pigtail, C2 pigtail, bank + wire
+  nutHead(CP.x, cp.top, CP.z);
+  CP.lugs = cp.lugs;
+}
+// ------------------------------------------------------------------ barrier terminal strip (uxcell 10-position, dual row): coil A and B
+// Each column's two screws are joined inside the strip. Lugs from the coil side land on the front row, heavy wires on the back row.
+const TS = { x0: -80, pitch: 9.5, z: 18, y: 7 };   // column 0 at x0; rows at z ± 5; lugs sit on the screw plates at y = 7
+const colX = i => TS.x0 + i * TS.pitch;
+const A_COL = 5, B_COL = 8, TA = colX(A_COL), TB = colX(B_COL);   // two empty columns between A and B
+{
+  const g = new THREE.Group(), x1 = colX(0) - 7.5, x2 = colX(9) + 7.5;
+  g.add(box(x2 - x1 + 16, 1.2, 14, M.steel, (x1 + x2) / 2, 0.6, TS.z));                       // DIN-style rail base
+  for (const s of [-1, 1]) g.add(cyl(2.2, 1.6, M.steel, (x1 + x2) / 2 + s * ((x2 - x1) / 2 + 4), 1.6, TS.z, 12));
+  g.add(box(x2 - x1, 5.8, 20, M.black, (x1 + x2) / 2, 4.1, TS.z));
+  for (let i = 0; i <= 10; i++) g.add(box(1.2, 6, 16, M.black, colX(0) - TS.pitch / 2 + i * TS.pitch, 10, TS.z));   // barriers between columns
+  for (let i = 0; i < 10; i++) {
+    g.add(box(6.5, 0.6, 15, M.brass, colX(i), 6.7, TS.z));                                    // the bar joining the column's two screws
+    for (const dz of [-5, 5]) { const used = (i === A_COL || i === B_COL); if (!used) g.add(cyl(3.6, 2.6, M.steel, colX(i), 8.3, TS.z + dz, 16)); }
+  }
+  part(g, { name: "Barrier terminal strip", short: "Terminal strip", spec: "uxcell 10-position dual-row barrier strip, 30 A · A = 6th column, B = 9th, two empty columns between", role: "Each column's two screws are one connection. Coil leads and the flyback wires land on the front row, the heavy wires on the back row. Screws are M4: buy M4-hole lugs for this strip. Measure the gap between barriers before buying 10 AWG lugs." });
+}
+const lugA_back = lugStack(TA, TS.y, TS.z - 5, [[-Math.PI / 2 - 0.38, LUG_M4], [-Math.PI / 2 + 0.38, LUG_M4]]);   // the two emitter pigtails
+const lugB_back = lugStack(TB, TS.y, TS.z - 5, [[-Math.PI / 2, LUG_M4]]);                                          // heavy wire to bank −
+const lugA_front = lugStack(TA, TS.y, TS.z + 5, [[Math.PI / 2 + 0.7, LUG_M4], [Math.PI / 2, LUG_SM]]);            // flyback diode cathode, coil start
+const lugB_front = lugStack(TB, TS.y, TS.z + 5, [[Math.PI / 2 - 0.7, LUG_M4], [Math.PI / 2, LUG_SM]]);            // flyback resistor, coil finish
+for (const [x, s] of [[TA, lugA_back], [TB, lugB_back], [TA, lugA_front], [TB, lugB_front]]) screwHead(x, s.top, s === lugA_back || s === lugB_back ? TS.z - 5 : TS.z + 5, 3.4);
+
+// IGBT pigtails: 10 AWG soldered to the leg tips, heat-shrunk, ending in lugs
+{
+  const pig = new THREE.Group();
+  const [l1, l2] = CP.lugs, [e1, e2] = lugA_back.lugs;
+  pig.add(wire([[IG[0], PIN_Y, PIN_Z], [IG[0], PIN_Y, CP.z], [IG[0], l1.y, CP.z], P(l1.end)], W10, M.red, 2.5));                              // collector 1 → post
+  pig.add(wire([[IG[1], PIN_Y, PIN_Z], [IG[1], PIN_Y, CP.z], [IG[1], l2.y, CP.z], P(l2.end)], W10, M.red, 2.5));                              // collector 2 → post
+  pig.add(wire([[IG[0] + 5.45, PIN_Y, PIN_Z], [IG[0] + 5.45, PIN_Y, -13], [IG[0] + 5.45, e1.y, -13], [-45, e1.y, -13], P(e1.at(7)), P(e1.end)], W10, M.blk, 2));   // emitter 1 → A
+  pig.add(wire([[IG[1] + 5.45, PIN_Y, PIN_Z], [IG[1] + 5.45, PIN_Y, -13], [IG[1] + 5.45, e2.y, -13], [-26, e2.y, -13], P(e2.at(7)), P(e2.end)], W10, M.blk, 2));  // emitter 2 → A
+  part(pig, { name: "IGBT pigtails", spec: "10 AWG, soldered to the leg tips, heat-shrunk, a ring lug crimped on the other end", role: "Both collectors bolt to the collector post with the bank + wire. Both emitters go straight to coil terminal A, so there is no emitter post. Keep all four pigtails the same length so the IGBTs share the current." });
+  for (const cx of IG) {
+    joint([cx, PIN_Y, PIN_Z - 3], [cx, PIN_Y, PIN_Z + 4], 2.0, M.shrinkR);
+    joint([cx + 5.45, PIN_Y, PIN_Z - 3], [cx + 5.45, PIN_Y, PIN_Z + 4], 2.0, M.shrink);
+  }
+}
+// gate resistors soldered straight onto the gate legs; their far leads join one gate wire (splices heat-shrunk)
+const GBUS = { y: 40, z: -8 };
+{
+  const gres = new THREE.Group();
+  for (const cx of IG) {
+    const gx = cx - 5.45, body = cyl(1.2, 6, M.resistor, gx, PIN_Y, -13, 12); body.rotation.x = Math.PI / 2; gres.add(body);
+    joint([gx, PIN_Y, PIN_Z - 2.5], [gx, PIN_Y, -15.5], 1.6, M.shrink);
+    gres.add(wire([[gx, PIN_Y, -10], [gx, PIN_Y, GBUS.z], [gx, GBUS.y, GBUS.z]], 0.4, M.thin, 1.5));
+  }
+  part(gres, { name: "Gate resistors", spec: "10 Ω, one soldered onto each gate leg", role: "Each resistor's lead is soldered to the tip of its IGBT's gate leg and covered in heat shrink. The far leads are soldered to the one gate wire from the gate driver (two heat-shrunk splices)." });
+}
+
+// ------------------------------------------------------------------ gate driver: the one custom PCB
+const GDX = 15, GDZ = -60;
+const J2 = { x: -9, z: -50 }, J1 = V3(38, 12.8, -42);
+{
+  const y = 12, g = new THREE.Group();
+  g.add(box(29, 1.6, 40, M.pcb, GDX - 15.5, y, GDZ), box(29, 1.6, 40, M.pcb, GDX + 15.5, y, GDZ));   // IGBT side | ESP32 side
+  g.add(box(60, 1.6, 8, M.pcb, GDX, y, GDZ + 16));                                                  // 8 mm bridge; the 2 mm slot runs between the halves
+  g.add(box(9.6, 3.6, 6.4, M.chip, GDX, y + 2.6, GDZ - 10));                                        // U1 optocoupler gate driver, DIP-8, across the slot
+  for (const dz of [-1.5, -0.5, 0.5, 1.5]) g.add(box(0.6, 1.5, 0.6, M.alu, GDX - 4, y + 1.2, GDZ - 10 + dz * 2.54), box(0.6, 1.5, 0.6, M.alu, GDX + 4, y + 1.2, GDZ - 10 + dz * 2.54));
+  g.add(box(19, 7, 10, M.supply, GDX, y + 4.3, GDZ + 4));                                           // U2 isolated 5 V -> 15 V DC-DC, across the slot
+  g.add(cyl(2.5, 6, M.can, GDX - 22, y + 3.8, GDZ + 8, 16));                                        // C2 reservoir
+  g.add(box(6, 1.8, 1.8, M.resistor, GDX - 22, y + 1.7, GDZ - 6), box(4, 1.6, 1.6, M.red, GDX - 22, y + 1.6, GDZ - 12));  // R2 gate resistor, D1 zener
+  g.add(box(6, 1.8, 1.8, M.resistor, GDX + 22, y + 1.7, GDZ - 10), box(3, 3, 2, M.chip, GDX + 22, y + 2.3, GDZ - 4));     // R1, C1
+  // J2: 2-way 5.08 mm screw terminal, wire entries facing the IGBTs (+z), screws on top
+  g.add(box(10.2, 10, 8, M.term, J2.x, y + 5.8, J2.z));
+  for (const dx of [-2.54, 2.54]) g.add(box(3.2, 3.2, 0.4, M.black, J2.x + dx, y + 3.6, J2.z + 4), cyl(1.5, 0.6, M.alu, J2.x + dx, y + 10.9, J2.z + 1, 12));
+  // J1: 3-pin header (5 V, GND, TRIG) with a female Dupont plug on it
+  for (const dz of [-2.54, 0, 2.54]) g.add(box(0.64, 8, 0.64, M.gold, J1.x, y + 5, J1.z + dz));
+  g.add(box(2.6, 2.5, 7.8, M.black, J1.x, y + 2, J1.z), box(2.6, 12, 7.8, M.dupont, J1.x, y + 9.5, J1.z));
+  for (const [dx, dz] of [[-26, -16], [26, -16], [-26, 16], [26, 16]]) g.add(cyl(1.5, 11, M.alu, GDX + dx, 5.5, GDZ + dz, 8));
+  part(g, { name: "Gate driver", short: "Gate driver", spec: "Optocoupler gate driver (U1) and isolated 5 V to 15 V DC-DC (U2) across a 2 mm slot", role: "J1 (right) is a 3-pin header: the ESP32's 5 V, GND and TRIG arrive as three 18 AWG wires, each soldered to a female header socket. J2 (left) is a 2-way screw terminal: strip 6 mm of the gate and emitter wires, push them into the side holes, tighten the screws on top." }, null);
+}
+// gate wire: J2 GATE → along the top of the IGBTs → both gate resistors. Emitter sense: J2 EMIT → soldered onto IGBT 2's emitter leg
+{
+  const g = new THREE.Group();
+  g.add(wire([[IG[0] - 5.45, GBUS.y, GBUS.z], [J2.x - 2.54, GBUS.y, GBUS.z], [J2.x - 2.54, 15.6, GBUS.z], [J2.x - 2.54, 15.6, J2.z + 4]], W18, M.sig, 3));
+  g.add(wire([[IG[1] + 5.45, PIN_Y, -23], [IG[1] + 5.45, 44, -23], [J2.x + 2.54, 44, -23], [J2.x + 2.54, 15.6, -23], [J2.x + 2.54, 15.6, J2.z + 4]], W18, M.thin, 3));
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), M.alu).translateX(IG[1] + 5.45).translateY(PIN_Y + 0.4).translateZ(-23));   // solder blob on the leg
+  part(g, { name: "Gate and emitter-sense wires", spec: "18 AWG pair, twisted, from J2", role: "Gate wire to the two gate resistors. The emitter-sense wire is soldered onto the emitter LEG of IGBT 2, not to the heavy emitter lug, so the 372 A does not push on the gate." });
+  joint([IG[0] - 5.45, GBUS.y, GBUS.z - 3], [IG[0] - 5.45, GBUS.y, GBUS.z + 3], 1.2); joint([IG[1] - 8.45, GBUS.y, GBUS.z], [IG[1] - 2.45, GBUS.y, GBUS.z], 1.2);
+}
+
+// ------------------------------------------------------------------ coil leads: magnet wire, enamel scraped, crimped into small lugs on the front row
+part(group(
+  wire([[COIL_X0 - 2.5, AX - 10.2, BZ], [TA, AX - 10.2, BZ], [TA, AX - 10.2, lugA_front.lugs[1].at(8).z], P(lugA_front.lugs[1].at(8)), P(lugA_front.lugs[1].end)], 0.51, copperMats[0], 1.5),
+  wire([[COIL_X0 - 2.5, AX, BZ - 13], [COIL_X0 - 6.5, AX, BZ - 13], [COIL_X0 - 6.5, 22, BZ - 13], [COIL_X0 - 6.5, 22, 47], [TB, 22, 47], [TB, 22, lugB_front.lugs[1].at(8).z], P(lugB_front.lugs[1].at(8)), P(lugB_front.lugs[1].end)], 0.51, copperMats[3], 2)),
+  { name: "Coil leads", spec: "1.02 mm magnet wire, 30 cm tails, enamel sanded off the last 12 mm, tinned, crimped into red lugs", role: "Layer 1's start leaves through the breech disc's lower hole to terminal A; layer 4's finish leaves through the side hole to terminal B." });
+
+// ------------------------------------------------------------------ flyback diode (TO-247) + flyback resistor
+// a TO-247 lying flat on a printed block, legs pointing +x; returns the two leg tips [cathode side, anode side]
+function to247Flat(cx, cz, yb, info) {
+  const g = group(box(30, yb, 26, M.print, cx + 2, yb / 2, cz), box(20.9, 5, 15.9, M.chip, cx, yb + 2.5, cz), box(20.9, 0.6, 15.9, M.alu, cx, yb + 0.3, cz));
+  g.add(cyl(3.2, 2, M.steel, cx - 6, yb + 6, cz, 16));                                   // M3 screw through the tab hole (tab is live: printed block insulates it)
+  for (const dz of [-5.45, 5.45]) g.add(box(14, 0.8, 1.6, M.alu, cx + 10.45 + 7, yb + 2.4, cz + dz));
+  g.add(box(3, 0.8, 1.6, M.alu, cx + 10.45 + 1.5, yb + 2.4, cz));                        // middle leg cut short
+  part(g, info, null);
+  const tipX = cx + 10.45 + 14, ty = yb + 2.4;
+  return [[tipX, ty, cz - 5.45], [tipX, ty, cz + 5.45]];
+}
+const FD = to247Flat(-100, 75, 6, { name: "Flyback diode", short: "Flyback diode", spec: "SMC MBR60200W, 200 V 60 A Schottky, 600 A surge, TO-247 · tab = cathode (live)", role: "Lies flat on a printed block, held by an M3 screw through its tab. A 10 AWG wire is soldered to each leg tip and heat-shrunk: the cathode leg to terminal A, the anode leg to the flyback resistor. Check the leg order on the datasheet." });
+const FRX = -38, FRZ = FD[1][2];
+part(ahResistor(FRX, FRZ, 70, 46), { detail: "flyback", name: "Flyback resistor", short: "R_fb 0.20 Ω", spec: "0.20 Ω pulse-rated wirewound, ≥ 25 W · absorbs ≈ 4.5 J/shot, 20 kW peak", role: "In series with the diode. Wires are soldered to its two tabs. Cuts the post-cut-off decay from 0.85 to 0.47 ms, so exit speed rises from 16.7 to 17.8 m/s." }, null, true);
+{
+  const fa = lugA_front.lugs[0], fb = lugB_front.lugs[0];
+  part(group(
+    wire([FD[0], [-68, fa.y, FD[0][2]], [-68, fa.y, 48], [-53, fa.y, 48], P(fa.at(8)), P(fa.end)], W10, M.red, 3),             // cathode → A
+    wire([FD[1], [FRX - 20, 7.5, FRZ]], W10, M.thin, 2),                                                                          // anode → resistor
+    wire([[FRX + 20, 7.5, FRZ], [-10, fb.y, FRZ], [-10, fb.y, 52], [15, fb.y, 52], P(fb.at(8)), P(fb.end)], W10, M.blk, 3)),        // resistor → B
+    { name: "Flyback loop", spec: "10 AWG · diode cathode to terminal A; anode through R_fb to terminal B", role: "Soldered at the diode legs and resistor tabs (heat-shrunk), crimped lugs on the terminal strip's front row." });
+  for (const t of FD) joint([t[0] - 4, t[1], t[2]], [t[0] + 4, t[1], t[2]]);
+  joint([FRX - 16, 7.5, FRZ], [FRX - 23, 7.5, FRZ]); joint([FRX + 16, 7.5, FRZ], [FRX + 23, 7.5, FRZ]);
+}
+
+// ------------------------------------------------------------------ pulse loop (10 AWG): bank + → collector post → IGBTs → coil A ... coil B → bank −
+{
+  const c = capLug.c1p.lugs[0], p3 = CP.lugs[2], n = capLug.c2n.lugs[0], b = lugB_back.lugs[0];
+  part(wire([P(c.end), [c.end.x, c.y, -124], [c.end.x, 150, -124], [CP.x, 150, -124], [CP.x, 150, p3.at(8).z], [CP.x, p3.y, p3.at(8).z], P(p3.end)], WR, M.red),
+    { name: "Pulse loop (+)", spec: "10 AWG, lug at each end · C1 + to the collector post", role: "The bank + lug sits flat against C1's terminal, under the thinner lugs. Keep it next to the − wire: it counts toward R_ext = 0.060 Ω." });
+  part(wire([P(b.end), [TB, b.y, b.at(8).z], [TB, 140, b.at(8).z], [TB, 140, -124], [T.c2n.x, 140, -124], [T.c2n.x, n.y, -124], P(n.end)], WR, M.blk),
+    { name: "Pulse loop (−)", spec: "10 AWG, lug at each end · coil terminal B to C2 −", role: "Back row of terminal B to C2 −, where it sits flat against the terminal under the thinner lugs." });
+}
+
+// ------------------------------------------------------------------ controller: ESP32 dev board with male headers; every 18 AWG wire is soldered to a female header socket
+const ESX = 30, ESZ = 95, HDR_Z = 83, DUP_TOP = 25;
+let espLedMat;
+const ESP_PIN = { gnd: 10, tap: 12.54, trig: 20, g1: GATE_X, g2: 50.6 };
+{
+  const g = group(box(52, 1.6, 28, M.pcbBlue, ESX, 9, ESZ), box(18, 3, 16, M.alu, ESX + 8, 11.3, ESZ), box(6, 2, 8, M.chip, ESX - 18, 10.8, ESZ));
+  for (const [dx, dz] of [[-23, -11], [23, -11], [-23, 11], [23, 11]]) g.add(cyl(1.5, 8, M.alu, ESX + dx, 4, ESZ + dz, 8));
+  g.add(box(48, 2.5, 2.5, M.black, ESX, 11.05, HDR_Z), box(48, 2.5, 2.5, M.black, ESX, 11.05, ESZ + 12));   // header rows
+  for (let i = 0; i < 18; i++) g.add(box(0.64, 6, 0.64, M.gold, ESX - 21.6 + i * 2.54, 14, HDR_Z), box(0.64, 6, 0.64, M.gold, ESX - 21.6 + i * 2.54, 14, ESZ + 12));
+  for (const x of Object.values(ESP_PIN)) g.add(box(2.5, 12, 2.5, M.dupont, x, 19, HDR_Z));
+  g.add(box(7.5, 3, 8, M.alu, ESX + 24, 11.3, ESZ - 9), box(3, 1.6, 3, M.steel, ESX - 22, 10.6, ESZ + 6), box(3, 1.6, 3, M.steel, ESX - 22, 10.6, ESZ - 2));   // USB socket, EN and BOOT buttons
+  espLedMat = new THREE.MeshBasicMaterial({ color: 0x06121f });
+  { const led = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), espLedMat); led.position.set(ESX - 12, 10.4, ESZ + 6); g.add(led); }      // female header sockets (18 AWG soldered on) pushed onto the pins
+  part(g, { detail: "esp32", name: "ESP32 controller", short: "ESP32", spec: "Trigger, cut-off logic, chronograph, bank-voltage capture", role: "Every low-voltage wire is 18 AWG, soldered to a single female header socket (heat-shrunk) that pushes onto a header pin. 18 AWG is too thick for Dupont crimp housings, so no crimping here: GND, GPIO34 (divider), GPIO26 (TRIG to J1), GPIO27 (gate 1), GPIO25 (gate 2). Power arrives on the USB cable." }, null);
+}
+// bank-voltage divider: 470 kΩ / 8.2 kΩ / 1 nF soldered on a scrap of perfboard, with two 2-way screw terminals
+const DV = V3(-12, 4, -100);
+const DVin = [[-14.54, 7.5, -108.2], [-9.46, 7.5, -108.2]];     // bank +, bank − (entries face the back)
+const DVout = [[6.2, 7.5, -97.46], [6.2, 7.5, -102.54]];        // TAP, GND (entries face +x)
+{
+  const g = group(box(36, 1.6, 16, M.pcbBlue, DV.x, DV.y, DV.z));
+  const r1 = cyl(1.1, 6.5, M.resistor, DV.x - 6, DV.y + 2.1, DV.z + 1.5, 12); r1.rotation.z = Math.PI / 2;
+  const r2 = cyl(1.1, 6.5, M.resistor, DV.x - 6, DV.y + 2.1, DV.z + 5.5, 12); r2.rotation.z = Math.PI / 2;
+  const c1 = cyl(2.2, 1.2, M.cap1n, DV.x + 4, DV.y + 3.6, DV.z + 4, 16); c1.rotation.x = Math.PI / 2;
+  g.add(r1, r2, c1);
+  g.add(box(10.2, 10, 7.6, M.term, -12, DV.y + 5.8, -104), box(7.6, 10, 10.2, M.term, 2.2, DV.y + 5.8, -100));
+  for (const e of DVin) g.add(box(3.2, 3.2, 0.4, M.black, e[0], e[1], e[2] + 0.2), cyl(1.5, 0.6, M.alu, e[0], DV.y + 10.9, -104, 12));
+  for (const e of DVout) g.add(box(0.4, 3.2, 3.2, M.black, e[0] - 0.2, e[1], e[2]), cyl(1.5, 0.6, M.alu, 2.2, DV.y + 10.9, e[2], 12));
+  part(g, { detail: "divider", name: "Bank-voltage divider", short: "Divider", spec: "470 kΩ / 8.2 kΩ with 1 nF on perfboard · two 2-way 5.08 mm screw terminals · 126 V reads 2.16 V", role: "Back terminal: bank + and bank − from the bleeder's tabs. Side terminal: TAP and GND out to the ESP32. Strip 6 mm, push the wire into the side hole, tighten the screw on top. The parts are soldered on the underside." }, null);
+}
+// 5 V battery bank for the ESP32 (and the gate driver's J1)
+{
+  const g = group(box(30, 14, 50, M.supply, 100, 7, 75), box(6, 4, 8, M.alu, 84, 9, 85));
+  part(g, { name: "5 V battery bank", short: "Battery bank", spec: "USB power bank", role: "Powers the ESP32 and, through J1, the gate driver's ESP32 side. Never a laptop while the bank is connected." }, null);
+}
+part(group(
+  wire([[GATE_X, 3, BZ - 11], [GATE_X, 3, 66], [GATE_X, 30, 66], [GATE_X, 30, HDR_Z], [GATE_X, DUP_TOP, HDR_Z]], W18, M.sig, 4),                                          // gate 1 → ESP32
+  wire([[GATE2_X, 3, BZ - 11], [GATE2_X, 3, 74], [ESP_PIN.g2, 3, 74], [ESP_PIN.g2, 30, 74], [ESP_PIN.g2, 30, HDR_Z], [ESP_PIN.g2, DUP_TOP, HDR_Z]], W18, M.sig, 4),       // gate 2 → ESP32
+  wire([[ESP_PIN.trig, DUP_TOP, HDR_Z], [ESP_PIN.trig, 30, HDR_Z], [ESP_PIN.trig, 30, -30], [J1.x, 30, -30], [J1.x, 30, J1.z], [J1.x, J1.y + 15.3, J1.z]], W18, M.sig, 4),  // ESP32 → gate driver J1 (3 wires)
+  wire([[85, 7, 85], [56, 7, 85]], W18, M.black, 2)),                                                                                                                       // USB power to the ESP32
+  { name: "Signal wiring", spec: "18 AWG · optical gates → ESP32 → gate driver J1; USB cable from the battery bank", role: "Low-voltage side, all 18 AWG with soldered header sockets (the USB lead is the power bank's own cable, drawn at the same size). Never shares a conductor with the bank; the gate driver's slot is the break." });
+part(group(
+  wire([[BLX - 20, 7.5, BLZ], [BLX - 20, 7.5, -125], [DVin[0][0], 7.5, -125], DVin[0]], W18, M.red, 3),                                                    // bleeder + tab → divider
+  wire([[BLX + 20, 7.5, BLZ], [BLX + 20, 10, BLZ + 4], [BLX + 20, 10, -121], [DVin[1][0], 10, -121], [DVin[1][0], 7.5, -114], DVin[1]], W18, M.blk, 3),   // bleeder − tab → divider
+  wire([DVout[0], [46, 7.5, DVout[0][2]], [46, 7.5, 74], [ESP_PIN.tap, 7.5, 74], [ESP_PIN.tap, 30, 74], [ESP_PIN.tap, 30, HDR_Z], [ESP_PIN.tap, DUP_TOP, HDR_Z]], W18, M.sig, 3),   // TAP → GPIO34
+  wire([DVout[1], [48, 7.5, DVout[1][2]], [48, 7.5, 76], [ESP_PIN.gnd, 7.5, 76], [ESP_PIN.gnd, 30, 76], [ESP_PIN.gnd, 30, HDR_Z], [ESP_PIN.gnd, DUP_TOP, HDR_Z]], W18, M.blk, 3)),   // GND → ESP32 GND
+  { name: "Divider wiring", detail: "divider", spec: "18 AWG · bleeder tabs to the divider's back terminal; TAP and GND to the ESP32", role: "The bank wires are 18 AWG, soldered to the bleeder's tabs alongside its 18 AWG leads. The only bank-side wires that reach the ESP32: a quarter of a milliamp through 478 kΩ." });
+
+// ------------------------------------------------------------------ bench supply (off the plate), blocking diode and knife switch in the + lead
+const BDX = -222, BDZ = -222, KSX = -150, KSZ = -222;
+let knifeBlade, setSupply;
+{
+  const g = group(box(170, 85, 150, M.supply, -150, 42.5, -340)); g.position.y = -10;
+  g.add(box(160, 76, 1, M.black, -150, 42.5, -264.6));                                // front panel
+  for (let i = -5; i <= 5; i++) g.add(box(0.8, 30, 4, M.black, -235.2, 44, -340 + i * 9));              // vent slots on the side
+  // three-row display like the real unit: volts, amps, watts
+  const cv = document.createElement("canvas"); cv.width = 320; cv.height = 240;
+  const dtex = new THREE.CanvasTexture(cv); dtex.colorSpace = THREE.SRGBColorSpace;
+  let shown = "";
+  setSupply = (v, a) => {
+    const vv = Math.min(v, 120), rows = [[vv.toFixed(2), "V"], [a.toFixed(3), "A"], [(vv * a).toFixed(1), "W"]], key = rows.join("|");
+    if (key === shown) return; shown = key;
+    const c = cv.getContext("2d"); c.fillStyle = "#05070a"; c.fillRect(0, 0, 320, 240);
+    rows.forEach(([txt, unit], k) => {
+      c.fillStyle = "#ffffff"; c.font = "bold 62px 'IBM Plex Mono', monospace"; c.textAlign = "right"; c.fillText(txt, 252, 66 + k * 76);
+      c.fillStyle = k === 0 ? "#63e08a" : k === 1 ? "#ffd166" : "#7fb6ff"; c.font = "bold 30px 'IBM Plex Mono', monospace"; c.textAlign = "left"; c.fillText(unit, 266, 62 + k * 76);
+    });
+    dtex.needsUpdate = true;
+  };
+  const dm = new THREE.MeshBasicMaterial({ map: dtex }); dm.color.setScalar(1.25);
+  const disp = new THREE.Mesh(new THREE.PlaneGeometry(56, 42), dm);
+  disp.position.set(-192, 56, -263.9);
+  g.add(disp);
+  const tp = cyl(4, 6, M.red, -105, 25, -264), tn = cyl(4, 6, M.blk, -90, 25, -264);
+  tp.rotation.x = Math.PI / 2; tn.rotation.x = Math.PI / 2; g.add(tp, tn);
+  for (const [kx, ky] of [[-140, 66], [-116, 66], [-140, 46], [-116, 46]]) {           // coarse and fine knobs for volts and amps
+    const k = cyl(7, 8, M.black, kx, ky, -260, 24); k.rotation.x = Math.PI / 2; g.add(k, box(1.2, 5, 1, M.white, kx, ky + 3, -255.6));
+  }
+  g.add(box(10, 10, 3, M.black, -208, 20, -263), box(22, 8, 2, M.steel, -165, 20, -263.5));   // output button and USB port
+  // banana plugs pushed into the binding posts
+  const bp = cyl(2.6, 12, M.red, -105, 25, -255), bn = cyl(2.6, 12, M.blk, -90, 25, -255);
+  bp.rotation.x = Math.PI / 2; bn.rotation.x = Math.PI / 2; g.add(bp, bn);
+  part(g, { name: "Bench power supply", short: "Bench supply", spec: "Jesverty SPS-12003N: 0 to 120 V, 0 to 3 A · current limit 2 A", role: "Banana plugs on 18 AWG leads push into its binding posts. Fills the bank in about 3 s at 2 A. It tops out at 120 V, 6 V short of the 126 V design. Switched off the bank before every shot." }, null);
+}
+const BD = to247Flat(BDX, BDZ, 6, { name: "Blocking diode", short: "Blocking diode", spec: "SMC MBR60200W, 200 V, 60 A Schottky, TO-247 · tab = cathode, toward the bank", role: "One-way valve in the charger's + lead. Lies flat on a printed block; wires soldered to the legs and heat-shrunk: anode from the supply +, cathode to the knife switch's hinge terminal." });
+// BD[0] is the leg nearer the supply (anode), BD[1] the other (cathode)
+{
+  const ks = group(box(56, 6, 24, M.white, KSX, 3, KSZ), box(4, 14, 10, M.brass, KSX - 20, 12, KSZ), box(4, 14, 10, M.brass, KSX + 20, 12, KSZ));
+  knifeBlade = new THREE.Group(); knifeBlade.position.set(KSX - 20, 17, KSZ);
+  knifeBlade.add(box(44, 2, 6, M.brass, 22, 0, 0), box(4, 4, 22, M.black, 44, 0, 0));
+  ks.add(knifeBlade);
+  part(ks, { name: "Knife switch", short: "Knife switch", spec: "Supply disconnect, rated ≥ 150 V DC", role: "Its two terminal screws are on the base, in front of the hinge and the jaw; each takes one red lug. Opened with the bank full and no current flowing, before every shot. Never used to fire." }, null);
+}
+const ksH = lugStack(KSX - 20, 6, KSZ + 9, [[Math.PI / 2, LUG_SM]]), ksJ = lugStack(KSX + 20, 6, KSZ + 9, [[Math.PI / 2, LUG_SM]]);
+screwHead(KSX - 20, ksH.top, KSZ + 9, 3); screwHead(KSX + 20, ksJ.top, KSZ + 9, 3);
+for (const t of BD) joint([t[0] - 4, t[1], t[2]], [t[0] + 4, t[1], t[2]], 1.5);
+{
+  const h = ksH.lugs[0], j = ksJ.lugs[0], c2 = capLug.c1p.lugs[1], sn = capLug.c2n.lugs[2];
+  part(group(
+    wire([[-105, 15, -249], [-105, 15, -240], [-105, BD[0][1], -240], [-192, BD[0][1], -240], [-192, BD[0][1], BD[0][2]], BD[0]], W18, M.red, 4),                                                     // supply + → diode anode
+    wire([BD[1], [-186, BD[1][1], BD[1][2]], [-186, BD[1][1], h.at(10).z], [h.end.x, h.y, h.at(10).z], P(h.end)], W18, M.red, 3),                                             // diode cathode → knife hinge
+    wire([P(j.end), [j.end.x, j.y, -190], [-110, j.y, -190], [-110, 185, -190], [-222, 185, -190], [-222, 185, T.c1p.z], [-222, c2.y, T.c1p.z], P(c2.end)], W18, M.red, 4),  // knife jaw → C1 +
+    wire([[-90, 15, -249], [-90, 15, -244], [-90, 180, -244], [-30, 180, -244], [-30, 180, T.c2n.z], [-30, sn.y, T.c2n.z], P(sn.end)], W18, M.blk)),                        // supply − → C2 −
+    { name: "Charge leads", spec: "18 AWG · supply + → blocking diode → knife switch → C1 +; supply − → C2 −", role: "Charging side only, 2 A; the pulse never flows here. Banana plugs at the supply, solder at the diode legs, blue ring lugs everywhere else." });
+}
+
+// ------------------------------------------------------------------ the hardware itself, clickable
+part(lugParts, { name: "Crimped ring lugs", spec: "Yellow: 10 AWG, M5 hole (posts, capacitors) or M4 hole (barrier strip). Red: 22-16 AWG for every 18 AWG wire, the coil leads and the balancing-resistor legs", role: "Every lug lies FLAT on its terminal with the screw through its ring; the crimp barrel points sideways and the wire goes straight in. Several lugs on one screw are stacked and fanned out, the heavy pulse lug at the bottom against the metal, at most three per screw." });
+part(hwParts, { name: "Screws, washers, nuts and the collector post", spec: "Capacitors and strip: washer, spring washer, screw head on top of the lug stack. Collector post: M5 bolt up through a nylon hex standoff, lugs, washer, nut", role: "The collector post is the only bolt the build adds: an M5 bolt from under the plywood, through a nylon standoff, with both collector pigtails and the bank + wire stacked on top." });
+part(jointParts, { name: "Soldered joints (heat-shrunk)", spec: "Where a wire meets a leg or a tab: tin both, solder, slide heat shrink over and shrink it", role: "Used only where a part has no screw: the IGBT legs, the diode legs, the gate resistors, the bleeder and flyback-resistor tabs, and the gate-wire splices." });
+
+// ------------------------------------------------------------------ catch box and plywood backstop
+const BOXX = 330;
+let catchBox;
+{
+  const g = new THREE.Group();
+  const W = 90, x = BOXX, y = 35;
+  g.add(box(W, 2, W, M.box, x, y - W / 2 + 1, BZ), box(2, W, W, M.box, x + W / 2, y, BZ), box(W, W, 2, M.box, x, y, BZ - W / 2), box(W, W, 2, M.box, x, y, BZ + W / 2));
+  const front = new THREE.Mesh(new THREE.BoxGeometry(2, W, W), M.box);
+  front.position.set(x - W / 2, y, BZ); g.add(front);
+  g.add(box(W - 8, W - 20, W - 8, M.foam, x + 2, y - 8, BZ));
+  catchBox = g;
+  part(g, { name: "Catch box", short: "Catch box", spec: "Foam-filled, 30 cm past the muzzle region", role: "The slug stops here. Nobody stands in front of the muzzle." }, null);
+  part(box(12, 180, 220, M.plate, BOXX + 70, 80, BZ), { name: "Plywood backstop", spec: "Sheet of plywood behind the catch box", role: "A miss hits wood, not a wall or a window." });
+}
+// ------------------------------------------------------------------ multimeter and discharge stick
+{
+  const g = group(box(42, 14, 80, M.mmYellow, -205, 7, 85), box(35, 1, 72, M.chip, -205, 14.2, 85), box(30, 2, 18, M.chip, -205, 14.5, 62), cyl(9, 3, M.black, -205, 15, 92, 24), box(1.4, 0.6, 8, M.white, -205, 16.6, 89));
+  const sc = document.createElement("canvas"); sc.width = 128; sc.height = 64;
+  const c2 = sc.getContext("2d"); c2.fillStyle = "#c9d6b9"; c2.fillRect(0, 0, 128, 64); c2.fillStyle = "#111"; c2.font = "bold 36px monospace"; c2.fillText("0.00", 14, 46);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(26, 14), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc) }));
+  scr.rotation.x = -Math.PI / 2; scr.position.set(-205, 15.7, 62); g.add(scr);
+  g.add(wire([[-215, 14, 118], [-215, 4, 128], [-240, 4, 128]], W18, M.red, 3), wire([[-195, 14, 118], [-195, 4, 132], [-240, 4, 132]], W18, M.blk, 3));
+  part(g, { name: "Multimeter", short: "Multimeter", spec: "DC volts, resistance, continuity, diode mode", role: "The meter decides when it is safe: under 5 V across the bank before any hand goes near it." }, null);
+  // hook post and the stick hanging on it
+  const hx = 200, hz = -225;
+  const h = group(cyl(4, 150, M.plate, hx, 75, hz, 12), box(4, 4, 18, M.steel, hx, 146, hz + 9), box(4, 10, 4, M.steel, hx, 141, hz + 17));
+  h.add(box(6, 100, 22, M.plate, hx + 6, 90, hz + 17));                                   // the wooden stick
+  h.add(box(10, 28, 18, M.gold, hx + 12, 92, hz + 17));                                    // 10 ohm 50 W resistor taped to it
+  h.add(wire([[hx + 12, 78, hz + 10], [hx + 12, 30, hz + 10], [hx + 30, 30, hz + 10]], W18, M.red, 4), wire([[hx + 12, 78, hz + 24], [hx + 12, 36, hz + 24], [hx + 30, 36, hz + 24]], W18, M.blk, 4));
+  h.add(box(10, 4, 5, M.red, hx + 36, 30, hz + 10), box(10, 4, 5, M.black, hx + 36, 36, hz + 24));   // alligator clips
+  part(h, { name: "Discharge stick", short: "Discharge stick", spec: "10 Ω, 50 W on a wooden stick, 30 cm 18 AWG leads, alligator clips", role: "Always on the same hook. Black clip on C2 −, red on C1 +, hold ten seconds, meter again. At 126 V it pulls 12.6 A at first." }, null);
+}
+
+// ------------------------------------------------------------------ cutaway
+function setCut(on) {
+  const planes = on ? [clipPlane] : [];
+  copperMats.forEach(m => { m.clippingPlanes = planes; m.needsUpdate = true; });
+  M.former.clippingPlanes = planes; M.former.needsUpdate = true;
+  barrelMat.clippingPlanes = planes; barrelMat.needsUpdate = true;
+}
+
+// ------------------------------------------------------------------ detail schematics
+const T_ = (x, y, str, cls = "t", anchor = "start") => `<text class="${cls}" x="${x}" y="${y}" text-anchor="${anchor}">${str}</text>`;
+const L_ = (pts, cls = "w", extra = "") => `<polyline class="${cls}" ${extra} points="${pts.map(p => p.join(",")).join(" ")}"/>`;
+const D_ = (x, y) => `<circle class="dot" cx="${x}" cy="${y}" r="2.6"/>`;
+function zig(x, y1, y2, cls = "w") {
+  const pad = 12, n = 7, len = (y2 - y1) - 2 * pad, st = len / n, pts = [[x, y1], [x, y1 + pad]];
+  for (let k = 0; k < n; k++) pts.push([x + (k % 2 === 0 ? 7 : -7), y1 + pad + st * (k + 0.5)]);
+  pts.push([x, y2 - pad], [x, y2]);
+  return L_(pts, cls);
+}
+function cap(x, y1, y2) {
+  const m = (y1 + y2) / 2;
+  return L_([[x, y1], [x, m - 4]]) + L_([[x, m + 4], [x, y2]]) + L_([[x - 14, m - 4], [x + 14, m - 4]]) + L_([[x - 14, m + 4], [x + 14, m + 4]]);
+}
+function coilSym(x, y1, y2, n = 4) {
+  const h = (y2 - y1) / n; let d = `M${x},${y1} `;
+  for (let k = 0; k < n; k++) d += `a ${h / 2},${h / 2} 0 0 1 0,${h} `;
+  return `<path class="w" d="${d}"/>`;
+}
+function diodeUp(x, y1, y2) {   // cathode toward y1
+  const m = (y1 + y2) / 2;
+  return L_([[x, y1], [x, m - 9]]) + L_([[x, m + 9], [x, y2]]) + `<polygon class="w" points="${x - 10},${m + 9} ${x + 10},${m + 9} ${x},${m - 9}"/>` + L_([[x - 10, m - 9], [x + 10, m - 9]], "w", 'style="stroke-width:2.4"');
+}
+function ledDown(x, y1, y2) {  // anode y1, cathode y2, light out to the right
+  const m = (y1 + y2) / 2;
+  return L_([[x, y1], [x, m - 9]]) + L_([[x, m + 9], [x, y2]]) + `<polygon class="part" points="${x - 10},${m - 9} ${x + 10},${m - 9} ${x},${m + 9}"/>` + L_([[x - 10, m + 9], [x + 10, m + 9]], "w", 'style="stroke-width:2.4"') +
+    L_([[x + 12, m - 2], [x + 26, m - 10]], "w", 'style="stroke:#e0322f"') + L_([[x + 12, m + 6], [x + 26, m - 2]], "w", 'style="stroke:#e0322f"') +
+    `<polygon points="${x + 26},${m - 10} ${x + 19},${m - 10} ${x + 23},${m - 5}" style="fill:#e0322f"/><polygon points="${x + 26},${m - 2} ${x + 19},${m - 2} ${x + 23},${m + 3}" style="fill:#e0322f"/>`;
+}
+function photoT(x, y1, y2) {   // collector at y1, emitter at y2, column at x; light enters from the left
+  const m = (y1 + y2) / 2, bx = x - 8;
+  return `<circle class="box" cx="${x - 4}" cy="${m}" r="17"/>` + L_([[bx, m - 10], [bx, m + 10]], "w", 'style="stroke-width:2.6"') +
+    L_([[x, y1], [x, m - 12], [bx, m - 4]]) + L_([[bx, m + 4], [x, m + 12], [x, y2]]) +
+    `<polygon class="dot" points="${x},${m + 12} ${x - 8},${m + 11} ${x - 3},${m + 5}"/>` +
+    L_([[x - 44, m - 14], [x - 26, m - 6]], "w", 'style="stroke:#e0322f"') + L_([[x - 44, m - 4], [x - 26, m + 4]], "w", 'style="stroke:#e0322f"') +
+    `<polygon points="${x - 26},${m - 6} ${x - 33},${m - 10} ${x - 32},${m - 3}" style="fill:#e0322f"/><polygon points="${x - 26},${m + 4} ${x - 33},${m} ${x - 32},${m + 7}" style="fill:#e0322f"/>`;
+}
+const BEAM_ = 'style="stroke:#e0322f;stroke-width:1.6;stroke-dasharray:4 3;fill:none"';
+const SVG_ = (inner, h) => `<svg class="sch" viewBox="0 0 520 ${h}" role="img">${inner}</svg>`;
+
+const DETAILS = {
+  divider: {
+    title: "Bank and voltage divider",
+    sub: "Schematic preview: the series bank, its bleeder, and the 470 kΩ / 8.2 kΩ tap into GPIO34",
+    svg: SVG_(
+      T_(12, 16, "In the circuit", "sec") +
+      L_([[30, 42], [330, 42]]) + L_([[30, 200], [430, 200]]) +
+      cap(70, 42, 121) + cap(70, 121, 200) + D_(70, 42) + D_(70, 121) + D_(70, 200) +
+      T_(88, 76, "C1", "t") + T_(88, 90, "0.1 F 63 V", "tm") + T_(88, 156, "C2", "t") + T_(88, 170, "0.1 F 63 V", "tm") +
+      L_([[70, 121], [150, 121]]) + zig(150, 42, 121) + zig(150, 121, 200) + D_(150, 42) + D_(150, 121) + D_(150, 200) +
+      T_(162, 96, "10 kΩ", "tm") + T_(162, 176, "10 kΩ", "tm") +
+      zig(215, 42, 200) + D_(215, 42) + D_(215, 200) + T_(227, 112, "bleeder", "tm") + T_(227, 126, "1 kΩ 25 W", "tm") +
+      zig(300, 42, 121, "hl") + zig(300, 121, 200, "hl") + D_(300, 42) + D_(300, 200) + D_(300, 121) +
+      T_(312, 80, "470 kΩ", "tb") + T_(312, 168, "8.2 kΩ", "tb") +
+      L_([[300, 121], [430, 121]], "hl") + D_(370, 121) + D_(370, 200) + cap(370, 121, 200) + T_(384, 168, "1 nF", "tm") +
+      `<rect class="box" x="430" y="106" width="82" height="110" rx="4"/>` + T_(471, 100, "ESP32", "t", "middle") +
+      T_(436, 125, "GPIO34", "pin") + T_(436, 204, "GND", "pin") + T_(318, 116, "TAP", "tm") +
+      T_(30, 36, "bank +  (C1 +)", "tm") + T_(30, 216, "bank −  (C2 −) = ESP32 GND", "tm") +
+      T_(12, 246, "The numbers", "sec") +
+      T_(20, 268, "V_TAP = V_bank × 8.2 / (470 + 8.2) = V_bank / 58.3") +
+      T_(20, 286, "126 V → 2.16 V · 120 V (supply max) → 2.06 V · 63 V → 1.08 V", "tm") +
+      T_(20, 306, "Divider current: 126 V / 478 kΩ = 0.26 mA. The 470 kΩ drops 124 V and burns 33 mW:", "tm") +
+      T_(20, 320, "use a ≥ 250 V rated part (standard ¼ W metal film is 250 V).", "tm") +
+      T_(20, 340, "Source impedance 470 kΩ ∥ 8.2 kΩ = 8.1 kΩ; with 1 nF, τ = 8.1 µs.", "tm") +
+      T_(20, 360, "Bank time constant through the divider alone: 478 kΩ × 0.05 F = 6.6 h (it is not a bleeder).", "tm") +
+      T_(12, 390, "Wiring (all 18 AWG)", "sec") +
+      T_(20, 410, "Bleeder + tab → divider back terminal (+) · bleeder − tab → back terminal (−)", "tm") +
+      T_(20, 426, "Side terminal TAP → GPIO34 · side terminal GND → ESP32 GND", "tm"), 440),
+    notes: [
+      "The bottom resistor is 8.2 kΩ, not 10 kΩ, so a full bank reads 2.16 V. That keeps the reading inside the range the original ESP32's ADC measures accurately (up to about 2.45 V at 11 dB attenuation). In the firmware, bank volts = pin volts × 58.3.",
+      "The divider ties the ESP32's ground to bank −. Power the ESP32 from the battery bank, never a laptop, while the bank is connected.",
+      "The 1 nF sits across the 8.2 kΩ, on the perfboard, right at the TAP terminal.",
+    ],
+  },
+  bleeder: {
+    title: "Bank bleeder, 1 kΩ 25 W",
+    sub: "Schematic preview: where it sits in the circuit and how it mounts",
+    svg: SVG_(
+      T_(12, 16, "In the circuit", "sec") +
+      L_([[40, 42], [300, 42]]) + L_([[40, 142], [300, 142]]) +
+      cap(80, 42, 92) + cap(80, 92, 142) + D_(80, 42) + D_(80, 142) + D_(80, 92) +
+      T_(100, 70, "C1", "t") + T_(100, 84, "0.1 F", "tm") + T_(100, 120, "C2", "t") + T_(100, 134, "0.1 F", "tm") +
+      zig(170, 42, 92) + zig(170, 92, 142) + L_([[80, 92], [170, 92]]) + D_(170, 92) + D_(170, 42) + D_(170, 142) +
+      T_(184, 70, "10 kΩ", "tm") + T_(184, 120, "10 kΩ", "tm") +
+      zig(250, 42, 142, "hl") + D_(250, 42) + D_(250, 142) +
+      T_(264, 88, "Bleeder", "tb") + T_(264, 103, "1 kΩ · 25 W", "tb") +
+      T_(40, 36, "bank +", "tm") + T_(40, 158, "bank −", "tm") +
+      T_(340, 62, "126 V / 1 kΩ = 0.126 A") + T_(340, 80, "P = 15.9 W while full") + T_(340, 98, "τ = 50 s") + T_(340, 116, "126 V → 5 V in 2.7 min") + T_(340, 134, "pair alone: 54 min", "tm") +
+      T_(12, 182, "On the bench (top view)", "sec") +
+      `<rect class="plate" x="40" y="216" width="190" height="116" rx="3"/>` +
+      T_(135, 346, "aluminium offcut, 100 × 100 mm", "tm", "middle") +
+      `<rect class="part" x="82" y="256" width="106" height="24" rx="2"/><rect class="part" x="102" y="244" width="66" height="48" rx="4"/>` +
+      [112, 122, 132, 142, 152, 162].map(x => L_([[x, 248], [x, 288]], "w", 'style="stroke-width:1"')).join("") +
+      `<circle class="blk" cx="90" cy="268" r="4.5"/><circle class="blk" cx="180" cy="268" r="4.5"/>` +
+      T_(135, 306, "finned body", "tm", "middle") +
+      L_([[120, 244], [120, 204]]) + L_([[150, 244], [150, 204]]) +
+      `<circle class="blk" cx="120" cy="232" r="4"/><circle class="blk" cx="150" cy="232" r="4"/>` +
+      T_(116, 200, "to bank +", "t", "end") + T_(154, 200, "to bank −", "t", "start") +
+      T_(262, 244, "Aluminium-housed wirewound, rated") + T_(262, 258, "25 W only when bolted to metal.") +
+      T_(262, 282, "Two bolts clamp it flat to the offcut,", "tm") + T_(262, 296, "which is the heatsink.", "tm") +
+      T_(262, 320, "Keep the offcut clear of the + and −", "tm") + T_(262, 334, "buses: it runs hot.", "tm"), 356),
+    notes: ["Placed across the whole series bank, so it drains both capacitors together.", "Draws 0.126 A from the charger the whole time it is connected; negligible against the 372 A pulse."],
+  },
+  flyback: {
+    title: "Flyback path: diode + 0.20 Ω",
+    sub: "Schematic preview: the resistor in series with the diode, across the coil",
+    svg: SVG_(
+      T_(12, 16, "In the circuit", "sec") +
+      L_([[30, 44], [70, 44]]) + `<rect class="box" x="70" y="30" width="60" height="28" rx="3"/>` + T_(100, 48, "IGBT", "t", "middle") + L_([[130, 44], [330, 44]]) + L_([[30, 144], [330, 144]]) +
+      D_(160, 44) + D_(160, 144) + diodeUp(160, 44, 96) + zig(160, 96, 144, "hl") +
+      L_([[330, 44], [330, 62]]) + coilSym(330, 62, 126) + L_([[330, 126], [330, 144]]) + D_(330, 44) + D_(330, 144) +
+      T_(30, 36, "bank +", "tm") + T_(30, 162, "bank −", "tm") +
+      T_(176, 66, "MBR60200W, 200 V, 600 A surge", "t") + T_(176, 80, "cathode up, to the IGBT side", "tm") +
+      T_(176, 124, "R", "tb") + T_(185, 127, "fb", "tb") + T_(200, 124, "0.20 Ω pulse-rated", "tb") +
+      T_(344, 96, "Coil", "t") + T_(344, 110, "209 µH", "tm") +
+      T_(12, 194, "On the bench (top view)", "sec") +
+      `<rect class="blk" x="22" y="238" width="76" height="56" rx="3"/><circle class="part" cx="46" cy="262" r="8"/><circle class="part" cx="76" cy="262" r="8"/>` +
+      T_(46, 266, "A", "t", "middle") + T_(76, 266, "B", "t", "middle") + `<text class="tm" style="fill:#fff" x="60" y="286" text-anchor="middle">terminal block</text>` +
+      `<rect class="plate" x="150" y="276" width="76" height="12" rx="2"/>` + T_(188, 304, "insulating block", "tm", "middle") +
+      `<polygon class="part" points="170,254 188,244 206,254 206,268 188,278 170,268"/><circle class="blk" cx="188" cy="261" r="5"/>` + T_(188, 236, "diode · tab = cathode", "t", "middle") +
+      `<rect class="plate" x="290" y="226" width="150" height="80" rx="3"/><rect class="part" x="306" y="248" width="118" height="36" rx="4"/>` + [326, 338, 350, 362, 374, 386, 398].map(x => L_([[x, 252], [x, 280]], "w", 'style="stroke-width:1"')).join("") + T_(365, 322, "R_fb on its own aluminium plate", "tm", "middle") +
+      L_([[170, 261], [120, 261], [120, 216], [46, 216], [46, 254]]) +
+      L_([[206, 261], [296, 261], [306, 266]]) +
+      L_([[424, 266], [460, 266], [460, 338], [76, 338], [76, 270]]),
+      352),
+    notes: ["Terminal A is the coil end the IGBT feeds; B returns to bank −. The diode's tab (cathode) goes to A. The tab is live: mount it on plywood or with an insulating pad.", "Time constant falls from 0.85 ms (diode alone) to 0.47 ms, so exit speed rises from 16.7 to 17.8 m/s.", "Absorbs about 4.5 J per shot, 20 kW peak for about 1 ms: pulse-rated wirewound only. The switch sees 154 V at turn-off."],
+  },
+  esp32: {
+    title: "ESP32 controller",
+    sub: "Schematic preview: what connects to which pin",
+    svg: SVG_(
+      `<rect class="box" x="170" y="24" width="180" height="300" rx="6"/>` + T_(260, 46, "ESP32", "t", "middle") +
+      `<rect class="box" x="12" y="62" width="118" height="34" rx="4"/>` + T_(71, 77, "Optical gate", "t", "middle") + T_(71, 90, "10 kΩ pull-up to 3V3", "tm", "middle") + L_([[130, 79], [170, 79]]) + T_(178, 83, "GPIO27 · in", "pin") + T_(12, 110, "interrupt on beam break", "tm") +
+      `<rect class="box" x="12" y="140" width="118" height="46" rx="4"/>` + T_(71, 157, "470 kΩ / 8.2 kΩ", "t", "middle") + T_(71, 170, "divider + 1 nF", "t", "middle") + T_(71, 182, "to bank +", "tm", "middle") + L_([[130, 163], [170, 163]]) + T_(178, 167, "GPIO34 · ADC", "pin") + T_(12, 200, "126 V reads 2.16 V at the pin", "tm") +
+      `<rect class="box" x="12" y="228" width="118" height="34" rx="4"/>` + T_(71, 243, "5 V battery bank", "t", "middle") + T_(71, 256, "USB power", "tm", "middle") + L_([[130, 245], [170, 245]]) + T_(178, 249, "5V / USB", "pin") +
+      T_(342, 83, "GPIO26 · out", "pin", "end") + L_([[350, 79], [390, 79]]) + `<rect class="box" x="390" y="58" width="120" height="42" rx="4"/>` + T_(450, 75, "Gate driver", "t", "middle") + T_(450, 88, "trigger / cut-off", "tm", "middle") + T_(450, 114, "→ IGBT gate", "tm", "middle") +
+      T_(342, 167, "5V · out", "pin", "end") + L_([[350, 163], [390, 163]]) + `<rect class="box" x="390" y="142" width="120" height="42" rx="4"/>` + T_(450, 159, "IR LED", "t", "middle") + T_(450, 172, "+ series resistor", "tm", "middle") + T_(450, 198, "150 Ω, ≈ 24 mA", "tm", "middle") +
+      T_(342, 249, "GND", "pin", "end") + L_([[350, 245], [390, 245]]) + `<rect class="box" x="390" y="228" width="120" height="34" rx="4"/>` + T_(450, 243, "Common ground", "t", "middle") + T_(450, 256, "see note below", "tm", "middle") +
+      T_(260, 300, "chronograph · capture · trigger", "tm", "middle"), 340),
+    notes: ["GPIO numbers are suggestions; the build plan has only fixed GPIO34 so far.", "The divider ties the ESP32's ground to bank −. Power it from a battery bank, never from a laptop while the bank is connected.", "Optical gate: its beam break is the cut-off event, at 5.52 ms into the shot at 126 V."],
+  },
+  gate: {
+    title: "Optical gate 1 (cut-off)",
+    sub: "Schematic preview: the two-part circuit and the printed housing",
+    svg: SVG_(
+      T_(12, 16, "In the circuit", "sec") +
+      L_([[40, 40], [110, 40]]) + T_(40, 34, "ESP32 5V", "pin") + zig(80, 40, 96) + T_(94, 66, "150 Ω", "t") + T_(94, 80, "≈ 24 mA", "tm") +
+      ledDown(80, 96, 150) + T_(62, 120, "IR LED", "t", "end") + T_(62, 134, "940 nm", "tm", "end") + L_([[80, 150], [80, 186]]) +
+      L_([[190, 40], [250, 40]]) + T_(190, 34, "ESP32 3V3", "pin") + zig(220, 40, 96) + T_(234, 66, "10 kΩ", "t") + T_(234, 80, "pull-up", "tm") +
+      D_(220, 96) + L_([[220, 96], [300, 96]], "hl") + T_(306, 100, "GPIO27 → interrupt", "pin") +
+      photoT(220, 96, 156) + T_(246, 134, "phototransistor", "t") + T_(246, 148, "daylight filter", "tm") + L_([[220, 156], [220, 186]]) +
+      L_([[40, 186], [300, 186]]) + D_(80, 186) + D_(220, 186) + T_(306, 190, "GND", "pin") +
+      T_(344, 124, "beam clear: ≈ 0.2 V", "tm") + T_(344, 138, "slug blocks: 3.3 V, rising edge", "tm") + T_(344, 152, "= IGBT off (≈ 5.52 ms at 126 V)", "tm") +
+      T_(12, 214, "Housing, looking down the barrel", "sec") +
+      `<rect class="plate" x="55" y="336" width="150" height="13"/><rect class="blk" x="68" y="338" width="14" height="9" rx="2"/><rect class="blk" x="178" y="338" width="14" height="9" rx="2"/>` +
+      `<rect class="box" x="85" y="258" width="90" height="80"/>` +
+      `<circle class="plate" cx="130" cy="300" r="13.5"/><circle class="blk" cx="130" cy="300" r="10"/>` +
+      `<rect class="box" x="85" y="293" width="25" height="14"/><rect class="part" x="87" y="295" width="20" height="10" rx="4"/>` +
+      `<rect class="box" x="150" y="293" width="25" height="14"/><rect class="part" x="153" y="295" width="20" height="10" rx="4"/>` +
+      `<rect class="box" x="110" y="296" width="7" height="8"/><rect class="box" x="143" y="296" width="7" height="8"/>` +
+      L_([[107, 300], [153, 300]], "", BEAM_) +
+      `<rect class="blk" x="126" y="252" width="8" height="34"/><rect class="plate" x="122" y="266" width="16" height="6"/>` +
+      L_([[96, 293], [96, 240], [60, 240]], "w", 'style="stroke-width:1"') + T_(56, 244, "IR LED", "tm", "end") +
+      L_([[164, 293], [164, 240], [200, 240]], "w", 'style="stroke-width:1"') + T_(204, 244, "receiver", "tm") +
+      T_(130, 365, "M5 slots into the plywood", "tm", "middle") +
+      T_(214, 270, "black PETG body, 44 wide", "tm") + T_(214, 284, "bore Ø16.3 (tube 16 + 0.3)", "tm") + T_(214, 298, "pockets Ø5.1 × 10 deep", "tm") + T_(214, 312, "slits 1.0 × 4 mm, ≈ 3.9 mm long", "tm") + T_(214, 326, "M3 screw + nut trap locks it", "tm") +
+      T_(12, 396, "Top view at the coil exit", "sec") + `<g transform="translate(-250,185)">` +
+      `<rect class="part" x="330" y="282" width="10" height="36"/>` + T_(324, 304, "coil", "tm", "end") +
+      `<rect class="plate" x="340" y="269" width="6" height="62"/>` +
+      L_([[346, 291], [512, 291]]) + L_([[346, 309], [512, 309]]) +
+      `<rect class="box" x="348" y="255" width="45" height="90"/>` +
+      L_([[355.5, 250], [355.5, 350]], "", BEAM_) +
+      L_([[340, 236], [340, 248]], "w", 'style="stroke-width:1"') + L_([[355.5, 236], [355.5, 248]], "w", 'style="stroke-width:1"') + L_([[340, 242], [355.5, 242]], "w", 'style="stroke-width:1"') +
+      T_(400, 238, "beam 6.5 mm past the coil end", "tm") + T_(400, 252, "= 3 mm inside the housing face", "tm") +
+      T_(400, 280, "flange 2.5 mm, 0.5 mm gap", "tm") + T_(400, 330, "slides on from the muzzle end", "tm") + T_(400, 344, "18 mm long", "tm") + `</g>`, 548),
+    notes: ["Only the LED and phototransistor live in the housing; both resistors sit at the ESP32 end, on the divider perfboard. Four 18 AWG wires between them, twisted together, crossing the pulse wires at 90°.", "Pull the phototransistor up to 3.3 V, never 5 V: ESP32 pins are not 5 V tolerant.", "Arm the interrupt only after Fire, and add a 15 ms timeout that cuts the IGBT if the beam never breaks (the 40 V shot cuts at 12.8 ms).", "IR passes the clear acrylic wall, so the tube is not drilled. Keep it clean where the beam crosses."],
+  },
+};
+const detail = document.getElementById("detail");
+function showDetail(key) {
+  const d = DETAILS[key];
+  document.getElementById("d-title").textContent = d.title;
+  document.getElementById("d-sub").textContent = d.sub;
+  document.getElementById("d-svg").innerHTML = d.svg;
+  const ul = document.getElementById("d-notes"); ul.innerHTML = "";
+  d.notes.forEach(n => { const li = document.createElement("li"); li.textContent = n; ul.appendChild(li); });
+  detail.hidden = false;
+}
+function hideDetail() { detail.hidden = true; }
+document.getElementById("detail-x").addEventListener("click", () => deselect());
+
+// ------------------------------------------------------------------ circuits: which parts belong to which loop
+const GROUPS = [
+  { key: "pulse", label: "Pulse loop", names: ["C1", "C2", "Series link", "Pulse loop (+)", "Pulse loop (−)", "IGBTs × 2, in parallel", "IGBT heatsink", "IGBT pigtails", "Barrier terminal strip", "Coil", "Coil leads"] },
+  { key: "flyback", label: "Flyback", names: ["Flyback diode", "Flyback resistor", "Flyback loop", "Coil", "Coil leads", "Barrier terminal strip"] },
+  { key: "charge", label: "Charging and bank care", names: ["Bench power supply", "Blocking diode", "Knife switch", "Charge leads", "Bank bleeder", "Bleeder lead (+)", "Bleeder lead (−)", "Balancing resistors", "C1", "C2", "Series link"] },
+  { key: "control", label: "Control", names: ["ESP32 controller", "Gate driver", "Gate resistors", "Gate and emitter-sense wires", "Optical gate 1 (cut-off)", "Optical gate 2 (chronograph)", "Signal wiring", "Bank-voltage divider", "Divider wiring", "5 V battery bank", "IGBTs × 2, in parallel"] },
+  { key: "printed", label: "3D-printed parts", names: ["3D-printed coil former", "3D-printed barrel supports", "3D-printed capacitor holders"] },
+  { key: "base", label: "Barrel and bench", names: ["Base plate", "Barrel", "Projectile", "Catch box", "Plywood backstop", "Multimeter", "Discharge stick"] },
+  { key: "hardware", label: "Hardware", names: ["Crimped ring lugs", "Screws, washers, nuts and the collector post", "Soldered joints (heat-shrunk)"] },
+];
+for (const r of roots) {
+  const info = r.userData.info;
+  info.layers = GROUPS.filter(g => g.names.includes(info.name)).map(g => g.key);
+  if (!info.layers.length) { console.warn("part without a circuit group:", info.name); info.layers = ["base"]; }
+}
+const ALWAYS = new Set(["Base plate", "Barrel", "Projectile"]);
+const $ = id => document.getElementById(id);
+const clamp = THREE.MathUtils.clamp;
+
+// Tracing a circuit swaps every other part to one faint ghost material; the originals are kept here.
+const ghostMat = new THREE.MeshStandardMaterial({ color: 0x8f9bab, transparent: true, opacity: 0.085, depthWrite: false, roughness: 1 });
+const ghosted = new Map();
+let focusKey = "all";
+const inFocus = info => focusKey === "all" || ALWAYS.has(info.name) || info.layers.includes(focusKey);
+function setFocus(key) {
+  deselect();
+  focusKey = key;
+  for (const m of pickables) {
+    const keep = inFocus(m.userData.info);
+    if (!keep && !ghosted.has(m)) { ghosted.set(m, m.material); m.material = ghostMat; m.castShadow = false; }
+    else if (keep && ghosted.has(m)) { m.material = ghosted.get(m); ghosted.delete(m); m.castShadow = true; }
+  }
+  document.querySelectorAll("#focus .pick").forEach(b => b.setAttribute("aria-pressed", b.dataset.focus === key ? "true" : "false"));
+}
+document.querySelectorAll("#focus .pick").forEach(b => b.addEventListener("click", () => { if (asm) return; if (mode !== "idle") hardReset(); setFocus(b.dataset.focus); }));
+
+// ------------------------------------------------------------------ camera moves
+let fly = null;
+const easeIO = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+function flyTo(pos, tgt, dur = 1) {
+  const p1 = V3(...pos), t1 = V3(...tgt);
+  if (reduceMotion || dur <= 0) { camera.position.copy(p1); controls.target.copy(t1); fly = null; return; }
+  fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1, t1, t: 0, dur };
+}
+function updateFly(dt) {
+  if (!fly) return;
+  fly.t = Math.min(1, fly.t + dt / fly.dur);
+  const k = easeIO(fly.t);
+  camera.position.lerpVectors(fly.p0, fly.p1, k);
+  controls.target.lerpVectors(fly.t0, fly.t1, k);
+  if (fly.t >= 1) fly = null;
+}
+const VIEWS = {
+  overview: [HOME.pos, HOME.tgt],
+  coil: [[104, 112, 268], [10, 40, BZ]],
+  bank: [[-330, 215, 120], [-125, 62, -150]],
+  switch: [[-52, 300, 150], [-55, 12, -12]],
+  control: [[190, 185, 300], [40, 8, 30]],
+  top: [[20, 1010, -52], [20, 0, -60]],
+  charge: [[-470, 250, -40], [-150, 40, -235]],
+  loop: [[190, 400, 380], [-55, 30, -55]],
+  flyback: [[-150, 150, 250], [-55, 8, 55]],
+};
+function setView(key, dur = 1.1) { const v = VIEWS[key]; flyTo(v[0], v[1], dur); }
+document.querySelectorAll("#dock [data-view]").forEach(b => b.addEventListener("click", () => { endCine(false); setView(b.dataset.view); }));
+
+// ------------------------------------------------------------------ click a part: glow, bob, label card, and the camera moves in
+const card = document.createElement("div");
+card.className = "tip";
+const cardObj = new CSS2DObject(card);
+cardObj.center.set(0.5, 1.12);
+cardObj.visible = false;
+scene.add(cardObj);
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let sel = null, selClock = 0, selLast = 0;
+const savedMats = new Map();
+const matsOf = o => (Array.isArray(o.material) ? o.material : [o.material]);
+
+function pickAt(e) {
+  if (asm) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(pickables, false).find(h => h.object.userData.root.visible && !ghosted.has(h.object));
+  return hit ? hit.object : null;
+}
+function deselect() {
+  if (!sel) return;
+  savedMats.forEach((orig, mesh) => { matsOf(mesh).forEach(m => m.dispose()); mesh.material = orig; });
+  savedMats.clear();
+  sel.root.position.y = sel.baseY;
+  cardObj.visible = false;
+  hideDetail();
+  sel = null;
+  markPartRow(null);
+}
+function selectRoot(root, moveCam = true) {
+  const info = root.userData.info;
+  if (!inFocus(info)) setFocus("all"); else deselect();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const glow = m => { const c = m.clone(); c.emissive = new THREE.Color(info.isNew ? 0x4d8dff : 0xffa63d); c.emissiveIntensity = 0; return c; };
+    savedMats.set(o, o.material);
+    o.material = Array.isArray(o.material) ? o.material.map(glow) : glow(o.material);
+  });
+  sel = { root, info, baseY: root.position.y, bob: info.name !== "Base plate" };
+  selClock = 0; selLast = performance.now();
+  card.innerHTML = '<b></b><div class="spec"></div><div class="role"></div>';
+  card.querySelector("b").textContent = info.name;
+  if (info.isNew) { const n = document.createElement("span"); n.className = "new-badge"; n.textContent = "revised"; card.querySelector("b").appendChild(n); }
+  card.querySelector(".spec").textContent = info.spec || "";
+  card.querySelector(".role").textContent = info.role || "";
+  const bb = new THREE.Box3().setFromObject(root), c = bb.getCenter(new THREE.Vector3());
+  cardObj.position.set(c.x, bb.max.y + 4, c.z);
+  if (info.detail) { cardObj.visible = false; showDetail(info.detail); }
+  else cardObj.visible = true;
+  markPartRow(info);
+  if (moveCam && !cine.active) {
+    const rad = bb.getSize(new THREE.Vector3()).length() / 2;
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    if (dir.y < 0.3) { dir.y = 0.3; dir.normalize(); }
+    const d = clamp(rad * 2.4 + 120, 190, 950);
+    flyTo(c.clone().addScaledVector(dir, d).toArray(), c.toArray(), 0.85);
+  }
+}
+function updateSelection(now) {
+  if (!sel) return;
+  selClock += Math.min(0.05, (now - selLast) / 1000); selLast = now;
+  const pulse = reduceMotion ? 0.5 : 0.45 + 0.4 * Math.sin(selClock * 6);
+  savedMats.forEach((_, mesh) => { matsOf(mesh).forEach(m => { m.emissiveIntensity = pulse; }); });
+  if (sel.bob && !reduceMotion) sel.root.position.y = sel.baseY + 7 * Math.sin(Math.min(selClock / 0.6, 1) * Math.PI);
+}
+let down = null;
+const hoverEl = $("hover");
+renderer.domElement.addEventListener("pointerdown", e => {
+  down = { x: e.clientX, y: e.clientY };
+  fly = null; hoverEl.hidden = true;
+  if (cine.active) { cine.active = false; applyCut(); }      // the viewer took the camera
+});
+renderer.domElement.addEventListener("wheel", () => { fly = null; }, { passive: true });
+renderer.domElement.addEventListener("pointerup", e => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
+  if (moved > 5) return;               // a drag, not a click
+  const m = pickAt(e);
+  if (m && sel && m.userData.root === sel.root) deselect();
+  else if (m) selectRoot(m.userData.root);
+  else deselect();
+});
+renderer.domElement.addEventListener("pointermove", e => {
+  if (e.buttons !== 0 || e.pointerType === "touch") return;
+  const m = pickAt(e);
+  renderer.domElement.style.cursor = m ? "pointer" : "grab";
+  if (m && !(sel && sel.root === m.userData.root)) {
+    const r = stage.getBoundingClientRect(), info = m.userData.info;
+    hoverEl.textContent = info.short || info.name;
+    hoverEl.style.left = (e.clientX - r.left) + "px"; hoverEl.style.top = (e.clientY - r.top) + "px";
+    hoverEl.hidden = false;
+  } else hoverEl.hidden = true;
+});
+renderer.domElement.addEventListener("pointerleave", () => { hoverEl.hidden = true; });
+const rootByName = n => roots.find(r => r.userData.info.name === n);
+window.__selectByName = n => { const r = rootByName(n); if (r) selectRoot(r); };
+
+// ------------------------------------------------------------------ parts list
+const partsEl = $("parts");
+const partRows = new Map();   // info -> button
+function buildParts(filter = "") {
+  partsEl.innerHTML = ""; partRows.clear();
+  const q = filter.trim().toLowerCase(), seen = new Set();
+  for (const g of GROUPS) {
+    const mine = roots.filter(r => { const i = r.userData.info; return !seen.has(i) && g.names.includes(i.name) && (!q || (i.name + " " + (i.spec || "") + " " + (i.role || "")).toLowerCase().includes(q)); });
+    if (!mine.length) continue;
+    const h = document.createElement("h3"); h.textContent = g.label; partsEl.appendChild(h);
+    for (const r of mine) {
+      const i = r.userData.info; seen.add(i);
+      const b = document.createElement("button"); b.type = "button"; b.className = "part-row";
+      const n = document.createElement("span"); n.textContent = i.name; b.appendChild(n);
+      if (i.isNew) { const s = document.createElement("small"); s.textContent = "revised"; b.appendChild(s); }
+      b.addEventListener("click", () => { if (asm) return; if (sel && sel.root === r) deselect(); else selectRoot(r); });
+      partsEl.appendChild(b); partRows.set(i, b);
+    }
+  }
+  if (!partRows.size) { const p = document.createElement("div"); p.className = "empty"; p.textContent = "No part matches that. Try a shorter word, such as coil or diode."; partsEl.appendChild(p); }
+  if (sel) markPartRow(sel.info);
+}
+function markPartRow(info) { partRows.forEach((b, i) => { if (i === info) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); }); }
+$("search").addEventListener("input", e => buildParts(e.target.value));
+
+// ------------------------------------------------------------------ current you can see: beads that run along the real wire paths
+const rev = a => a.slice().reverse();
+const pt = v => (Array.isArray(v) ? V3(...v) : v.clone());
+const chain = (...segs) => segs.flat().map(pt);
+// the winding, drawn as a few turns out along the coil and back just outside layer 4 (the real coil has 164 turns in 4 layers)
+function helix() {
+  const out = [], turns = 2, R = 14.8, N = 2 * turns * 32, a0 = -Math.PI / 2, a1 = Math.PI + 2 * turns * 2 * Math.PI;
+  for (let k = 0; k <= N; k++) {
+    const f = k / N, a = a0 + (a1 - a0) * f, u = f < 0.5 ? f * 2 : 2 - f * 2;
+    out.push(V3(COIL_X0 + 1 + u * (L - 2), AX + R * Math.sin(a), BZ + R * Math.cos(a)));
+  }
+  return out;
+}
+const HELIX = helix();
+const termA = [[TA, TS.y + 1, TS.z - 5], [TA, TS.y + 1, TS.z + 5]], termB = [[TB, TS.y + 1, TS.z + 5], [TB, TS.y + 1, TS.z - 5]];
+const pulsePath = k => chain(
+  [T.c1p], WPATHS[20], [[CP.x, CP.y + 2, CP.z]],                                   // bank + → collector post
+  rev(WPATHS[7 + k]), [[IG[k], PIN_Y, IGZ], [IG[k] + 5.45, PIN_Y, IGZ]], WPATHS[9 + k],   // collector leg → through the IGBT → emitter pigtail
+  termA, rev(WPATHS[15]), HELIX, WPATHS[16], termB,                                // terminal A → coil → terminal B
+  WPATHS[21], [T.c2n, T.c2p], rev(WPATHS[6]), [T.c1n, T.c1p]);                     // → bank −, then up through C2, the link and C1
+const flyPath = chain(
+  HELIX, WPATHS[16], [[TB, TS.y + 1, TS.z + 5]], rev(WPATHS[19]),                  // coil → terminal B → flyback resistor
+  rev(WPATHS[18]), [[-100, FD[1][1], FD[1][2]], [-100, FD[0][1], FD[0][2]]],       // → diode anode leg → through the diode
+  WPATHS[17], [[TA, TS.y + 1, TS.z + 5]], rev(WPATHS[15]));                        // cathode → terminal A → back into the coil
+const chargePathP = chain(WPATHS[30], [BD[0], BD[1]], WPATHS[31], [[KSX - 20, 17, KSZ], [KSX + 20, 17, KSZ]], WPATHS[32], [T.c1p]);
+const chargePathN = chain([T.c2n], rev(WPATHS[33]));
+const sigPaths = { gate1: WPATHS[22], gate2: WPATHS[23], trig: WPATHS[24], gate: rev(WPATHS[13]) };
+
+const _m4 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
+function makeFlow(pts, rgb, { spacing = 17, size = 3.3, count = 0 } = {}) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const len = cum[cum.length - 1], n = count || Math.max(2, Math.round(len / spacing));
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(size, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(...rgb) }), n);
+  mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
+  return { pts, cum, len, n, mesh, phase: 0, head: -1, dur: 0.5 };
+}
+function pointAt(f, s, out) {
+  let lo = 0, hi = f.cum.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (f.cum[mid] <= s) lo = mid; else hi = mid; }
+  const span = f.cum[hi] - f.cum[lo];
+  return out.lerpVectors(f.pts[lo], f.pts[hi], span > 0 ? (s - f.cum[lo]) / span : 0);
+}
+function runFlow(f, dt, level, mmPerS) {      // level 0..1 sets the bead size; the beads run at mmPerS on screen
+  if (level <= 0.02) { f.mesh.visible = false; return; }
+  f.mesh.visible = true;
+  f.phase = (f.phase + mmPerS * dt) % f.len;
+  const sc = 0.5 + 0.6 * Math.min(1, level), gap = f.len / f.n;
+  for (let k = 0; k < f.n; k++) { pointAt(f, (k * gap + f.phase) % f.len, _p); f.mesh.setMatrixAt(k, _m4.compose(_p, _q, _s.setScalar(sc))); }
+  f.mesh.instanceMatrix.needsUpdate = true;
+}
+function runComet(f, dt) {                    // a one-shot signal: a bright head with a short tail, start to end
+  if (f.head < 0) { f.mesh.visible = false; return false; }
+  f.head += dt / f.dur;
+  f.mesh.visible = true;
+  for (let k = 0; k < f.n; k++) {
+    const u = f.head - k * 0.035, on = u >= 0 && u <= 1;
+    pointAt(f, clamp(u, 0, 1) * f.len, _p);
+    f.mesh.setMatrixAt(k, _m4.compose(_p, _q, _s.setScalar(on ? 1 - k / (f.n + 1) : 0)));
+  }
+  f.mesh.instanceMatrix.needsUpdate = true;
+  if (f.head >= 1 + f.n * 0.035) { f.head = -1; f.mesh.visible = false; return true; }
+  return false;
+}
+// colours are far brighter than white on purpose: only these pass the bloom threshold
+const C_PULSE = [3.7, 1.2, 0.17], C_FLY = [0.55, 2.2, 5.6], C_CHG = [0.4, 3.1, 1.0], C_SIG = [3.4, 2.8, 0.8];
+const FLOW = {
+  pulse: [makeFlow(pulsePath(0), C_PULSE, { spacing: 34 }), makeFlow(pulsePath(1), C_PULSE, { spacing: 34 })],
+  fly: [makeFlow(flyPath, C_FLY)],
+  charge: [makeFlow(chargePathP, C_CHG, { size: 2.3, spacing: 14 }), makeFlow(chargePathN, C_CHG, { size: 2.3, spacing: 14 })],
+  sig: Object.values(sigPaths).map(p => makeFlow(p, C_SIG, { size: 2.2, spacing: 22 })),
+};
+FLOW.pulse[1].phase = 17;     // the two IGBT branches interleave on the wires they share
+const COMET = Object.fromEntries(Object.entries(sigPaths).map(([k, p]) => [k, makeFlow(p, C_SIG, { size: 2.9, count: 8 })]));
+const signals = [];           // each entry is a queue of comet names played one after another
+function signal(names) { if (showFlow()) { signals.push(names.slice()); COMET[names[0]].head = 0; } }
+const showFlow = () => $("flow").checked, showField = () => $("field").checked;
+
+// ------------------------------------------------------------------ the coil's magnetic field, drawn as closed loops through the bore
+const fieldMat = new THREE.LineBasicMaterial({ color: new THREE.Color(0.5, 1.5, 4.6), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+const fieldGroup = new THREE.Group(); fieldGroup.visible = false; scene.add(fieldGroup);
+for (let a = 0; a < 12; a++) for (const [rin, rout, ax] of [[1.4, 21, 33], [2.9, 30, 45], [4.5, 41, 60]]) {
+  const c = (rin + rout) / 2, b = (rout - rin) / 2, al = a * Math.PI / 6, pts = [];
+  for (let k = 0; k <= 80; k++) { const th = k / 80 * 2 * Math.PI, rho = c + b * Math.sin(th); pts.push(V3(ax * Math.cos(th), AX + rho * Math.cos(al), BZ + rho * Math.sin(al))); }
+  fieldGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), fieldMat));
+}
+let tourField = false;
+
+// ------------------------------------------------------------------ small effects: motion streak, foam burst, chronograph readout, ESP32 LED
+const streak = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 3.4, 1, 18, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.3, 2.2), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+streak.rotation.z = -Math.PI / 2; streak.visible = false; scene.add(streak);
+const BITS = 44, bits = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 3.4, 3.4), new THREE.MeshStandardMaterial({ color: 0x6d7480, roughness: 1 }), BITS);
+bits.frustumCulled = false; bits.visible = false; scene.add(bits);
+const bitP = [], bitV = []; let bitT = -1;
+function burst() {
+  bitT = 0; bitP.length = bitV.length = 0;
+  for (let k = 0; k < BITS; k++) {
+    bitP.push(V3(BOXX - 44, AX + (Math.random() - 0.5) * 12, BZ + (Math.random() - 0.5) * 12));
+    bitV.push(V3(-(60 + Math.random() * 190), 40 + Math.random() * 230, (Math.random() - 0.5) * 240));
+  }
+}
+const chronoEl = document.createElement("div"); chronoEl.className = "tag";
+const chrono = new CSS2DObject(chronoEl); chrono.position.set(GATE2_X, AX + 42, BZ); chrono.visible = false; scene.add(chrono);
+let ledT = 0;
+const blink = () => { ledT = 0.5; };
+function updateFx(dt) {
+  // streak behind the slug once it is moving
+  const moving = (mode === "shot" || mode === "coast") && slugV > 2 && slug.visible;
+  streak.visible = moving;
+  if (moving) { const len = clamp(slugV * 4.5, 4, 95); streak.scale.y = len; streak.position.set(slugX - L / 2 - len / 2, AX, BZ); streak.material.opacity = clamp(slugV / 60, 0.05, 0.3); }
+  // foam bits and the box's kick
+  if (bitT >= 0) {
+    bitT += dt; bits.visible = true;
+    const life = 1.3, sc = Math.max(0, 1 - bitT / life);
+    for (let k = 0; k < BITS; k++) {
+      bitV[k].y -= 620 * dt; bitP[k].addScaledVector(bitV[k], dt);
+      if (bitP[k].y < 2) { bitP[k].y = 2; bitV[k].set(bitV[k].x * 0.4, 0, bitV[k].z * 0.4); }
+      bits.setMatrixAt(k, _m4.compose(bitP[k], _q, _s.setScalar(sc)));
+    }
+    bits.instanceMatrix.needsUpdate = true;
+    catchBox.position.x = 7 * Math.exp(-bitT * 7) * Math.cos(bitT * 26);
+    if (bitT > life) { bitT = -1; bits.visible = false; catchBox.position.x = 0; }
+  }
+  // the ESP32's LED flashes when it acts
+  ledT = Math.max(0, ledT - dt);
+  const g = ledT > 0 ? 1 : 0.06;
+  espLedMat.color.setRGB(0.7 * g, 2.4 * g, 6 * g);
+}
+
+// ------------------------------------------------------------------ shot playback
+let V = 126, data = SIM["126"];
+let mode = "idle";            // idle | charging | shot | coast | done
+let playing = false, simT = 0, slugX = SLUG_START, slugV = 0, bankV = V;
+let chargeT = 0, chargeFrom = 0, cutSent = false, chronoSent = false, lastPhase = "";
+let speed = 1;                // playback multiplier; 1 ms of shot time = 0.9 s on screen at 1×
+let knifeTarget = 1.1;        // the knife switch stands open whenever the bank is ready to fire
+const SLOW = () => speed / 900;
+const voltsEl = $("volts");
+VOLTS.forEach(v => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = v + " V"; b.setAttribute("aria-pressed", v === V ? "true" : "false");
+  b.addEventListener("click", () => { if (asm) return; V = v; data = SIM[String(v)]; voltsEl.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")); endCine(false); hardReset(); renderResults(); });
+  voltsEl.appendChild(b);
+});
+
+function interp(arr, t) {
+  const ts = data.t;
+  if (t <= ts[0]) return arr[0];
+  if (t >= ts[ts.length - 1]) return arr[arr.length - 1];
+  let lo = 0, hi = ts.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ts[mid] <= t) lo = mid; else hi = mid; }
+  const f = (t - ts[lo]) / (ts[hi] - ts[lo]);
+  return arr[lo] + (arr[hi] - arr[lo]) * f;
+}
+const tEnd = () => data.t[data.t.length - 1];
+const PILL = { idle: "Charged", charging: "Charging", firing: "Firing", cutoff: "Cut-off", freewheel: "Freewheel", coast: "Coasting", done: "In the box", paused: "Paused" };
+function setState(s, text) {
+  const p = $("pill");
+  p.dataset.s = s; p.textContent = PILL[s];
+  $("statetext").textContent = text;
+}
+const phaseOf = t => (t < data.tcut ? "firing" : t < data.tcut + 0.05 ? "cutoff" : "freewheel");
+const PHASE_TEXT = {
+  firing: () => "IGBTs closed: current rising through the coil.",
+  cutoff: () => `Gate broken at ${data.tcut.toFixed(2)} ms: IGBTs off at ${Math.round(data.icut)} A.`,
+  freewheel: () => "Coil energy draining through the diode and 0.20 Ω.",
+};
+const idleText = () => `Bank at ${V} V, knife switch open, IGBTs off.`;
+function syncUi() {
+  const fire = $("fire");
+  fire.textContent = mode === "shot" ? (playing ? "Pause" : "Resume") : mode === "charging" ? "Charging" : "Fire";
+  fire.disabled = !!asm || mode === "charging" || mode === "coast" || mode === "done";
+  $("reset").disabled = !!asm;
+  if (mode === "shot") {
+    const ph = phaseOf(simT);
+    if (playing) setState(ph, PHASE_TEXT[ph]());
+    else setState("paused", `Paused at ${simT.toFixed(2)} ms, ${ph === "firing" ? "current still rising or holding" : ph === "cutoff" ? "at cut-off" : "coil draining"}.`);
+    lastPhase = ph + playing;
+  }
+}
+const gateBlocked = gx => slugX + L / 2 >= gx - 0.5 && slugX - L / 2 <= gx + 0.5;
+function setCurrentGlow(i, conducting = false) {
+  const k = Math.min(1, Math.abs(i) / 420);
+  copperMats.forEach(m => { m.emissiveIntensity = k * 3.4; });
+  M.red.emissive.setRGB(conducting ? k * 0.5 : 0, conducting ? 0.05 * k : 0, 0);
+  M.blk.emissive.setRGB(conducting ? k * 0.25 : 0, conducting ? 0.03 * k : 0, 0);
+}
+function updateReadouts(t, vb, i) {
+  $("r-t").innerHTML = `${t.toFixed(2)}<small>ms</small>`;
+  $("r-i").innerHTML = `${Math.round(i)}<small>A</small>`;
+  $("r-v").innerHTML = `${vb.toFixed(1)}<small>V</small>`;
+  $("r-s").innerHTML = `${slugV.toFixed(1)}<small>m/s</small>`;
+}
+function applyShot(t) {
+  const i = interp(data.i, t);
+  bankV = interp(data.vc, t); slugV = interp(data.v, t); slugX = interp(data.x, t);
+  slug.position.x = slugX;
+  beam.material.opacity = gateBlocked(GATE_X) ? 0.06 : 0.85;
+  beam2.material.opacity = 0.85;
+  setCurrentGlow(i, t < data.tcut);
+  updateReadouts(t, bankV, i);
+}
+function hardReset() {
+  mode = "idle"; playing = false; simT = 0; slugX = SLUG_START; slugV = 0; bankV = V; cutSent = chronoSent = false; lastPhase = "";
+  slug.position.x = slugX; slug.visible = true; chrono.visible = false;
+  setCurrentGlow(0);
+  beam.material.opacity = beam2.material.opacity = 0.85;
+  knifeTarget = 1.1;
+  setSupply(V, 0);
+  updateReadouts(0, V, 0);
+  setState("idle", idleText());
+  syncUi(); drawChart();
+}
+function recharge() {
+  if (asm) return;
+  endCine(false);
+  const from = mode === "idle" ? V : bankV;
+  hardReset();
+  if (from < V - 0.5 && !reduceMotion) {
+    mode = "charging"; chargeT = 0; chargeFrom = from; bankV = from; knifeTarget = 0;
+    setState("charging", "Knife switch closed: the supply tops the bank up at 2 A.");
+    syncUi();
+  }
+}
+function fire() {
+  if (asm) return;
+  if (mode === "idle") {
+    if (tourI >= 0) endTour();
+    if (focusKey !== "all") setFocus("all");
+    mode = "shot"; playing = true; simT = 0; cutSent = false;
+    signal(["trig", "gate"]); blink(); startCine();
+  } else if (mode === "shot") playing = !playing;
+  syncUi();
+}
+function scrubTo(t) {
+  if (asm || mode === "charging") return;
+  if (mode !== "shot") { hardReset(); if (focusKey !== "all") setFocus("all"); }
+  mode = "shot"; playing = false; simT = clamp(t, 0, tEnd()); cutSent = simT >= data.tcut;
+  applyShot(simT); syncUi(); drawChart();
+  chart.setAttribute("aria-valuenow", simT.toFixed(1));
+}
+$("fire").addEventListener("click", fire);
+$("reset").addEventListener("click", recharge);
+$("speed").addEventListener("input", e => {
+  speed = Number(e.target.value);
+  $("speedval").textContent = (Math.round(speed * 100) / 100) + "×";
+});
+$("bare").addEventListener("change", e => { coilGroup.visible = !e.target.checked; if (sel && sel.root === coilGroup) deselect(); });
+let tourCut = false;
+function applyCut() { setCut($("cut").checked || cine.active || tourCut); }
+$("cut").addEventListener("change", applyCut);
+
+function step(dt) {
+  if (asm) return;
+  knifeBlade.rotation.z += (knifeTarget - knifeBlade.rotation.z) * Math.min(1, dt * 9);
+  if (mode === "charging") {
+    chargeT += dt;
+    const k = Math.min(1, chargeT / 1.8);
+    bankV = chargeFrom + (V - chargeFrom) * (1 - (1 - k) * (1 - k));
+    setSupply(bankV, k < 1 ? 2 * (1 - k * k * k) : 0);
+    updateReadouts(0, bankV, 0);
+    if (k >= 1) { mode = "idle"; bankV = V; knifeTarget = 1.1; setSupply(V, 0); updateReadouts(0, V, 0); setState("idle", idleText()); syncUi(); }
+  } else if (mode === "shot") {
+    if (playing) {
+      simT += dt * 1000 * SLOW() * (reduceMotion ? 4 : 1);
+      if (!cutSent && simT >= data.tcut) { cutSent = true; signal(["gate1", "trig", "gate"]); blink(); }
+      if (simT >= tEnd()) {
+        simT = tEnd(); applyShot(simT); setCurrentGlow(0);
+        mode = "coast"; slugV = data.vexit;
+        setState("coast", `Slug free at ${data.vexit.toFixed(1)} m/s.`); syncUi(); drawChart();
+        return;
+      }
+      if (phaseOf(simT) + playing !== lastPhase) syncUi();
+    }
+    applyShot(simT);
+    drawChart();
+  } else if (mode === "coast") {
+    slugX += slugV * 1000 * dt * 0.008 * speed;      // flight is sped up so the slug reaches the box in about two seconds
+    slug.position.x = slugX;
+    beam.material.opacity = gateBlocked(GATE_X) ? 0.06 : 0.85;
+    beam2.material.opacity = gateBlocked(GATE2_X) ? 0.06 : 0.85;
+    if (!chronoSent && slugX - L / 2 > GATE2_X) {
+      chronoSent = true; chronoEl.textContent = `chronograph ${data.vexit.toFixed(1)} m/s`; chrono.visible = true;
+      signal(["gate2"]); blink();
+    }
+    if (slugX + L / 2 >= BOXX - 15) {
+      mode = "done"; slugV = 0; beam2.material.opacity = 0.85;
+      if (!reduceMotion) burst();
+      setState("done", `Landed. Exit ${data.vexit.toFixed(1)} m/s, ${data.ek.toFixed(2)} J.`); syncUi();
+    }
+  }
+}
+function updateFlows(dt) {
+  let lp = 0, lf = 0, lc = 0, ls = 0, fld = 0, adv = dt;
+  if (mode === "shot") {
+    const i = interp(data.i, simT) / 400;
+    if (simT < data.tcut) lp = i; else lf = i;
+    fld = i; if (!playing) adv = 0;
+  } else if (mode === "charging") lc = 1;
+  else if (mode === "idle" && !asm) {            // tracing a circuit: show its current at a steady demo level
+    if (focusKey === "pulse") { lp = 0.6; fld = 0.5; }
+    else if (focusKey === "flyback") { lf = 0.6; fld = 0.35; }
+    else if (focusKey === "charge") lc = 0.8;
+    else if (focusKey === "control") ls = 0.8;
+    if (tourField) fld = Math.max(fld, 0.75);
+  }
+  if (!showFlow()) lp = lf = lc = ls = 0;
+  FLOW.pulse.forEach(f => runFlow(f, adv, lp, 70 + 430 * lp));
+  FLOW.fly.forEach(f => runFlow(f, adv, lf, 70 + 430 * lf));
+  FLOW.charge.forEach(f => runFlow(f, adv, lc, 150));
+  FLOW.sig.forEach(f => runFlow(f, adv, ls, 190));
+  for (let k = signals.length - 1; k >= 0; k--) {
+    const q = signals[k];
+    if (runComet(COMET[q[0]], dt)) { q.shift(); if (q.length) COMET[q[0]].head = 0; else signals.splice(k, 1); }
+  }
+  const on = showField() && fld > 0.02;
+  fieldGroup.visible = on;
+  if (on) fieldMat.opacity = 0.07 + 0.4 * Math.min(1, fld);
+}
+
+// ------------------------------------------------------------------ following the shot: close on the coil, ride with the slug, then back
+const cine = { active: false, saved: null, wait: 0 };
+function startCine() {
+  if (!$("cine").checked || reduceMotion) return;
+  cine.saved = { pos: camera.position.toArray(), tgt: controls.target.toArray() };
+  cine.active = true; cine.wait = 0;
+  flyTo([96, 92, 262], [14, 41, BZ], 1.1);
+  applyCut();
+}
+function endCine(back) {
+  if (!cine.active) return;
+  cine.active = false; applyCut();
+  if (back && cine.saved) flyTo(cine.saved.pos, cine.saved.tgt, 1.5);
+}
+function updateCine(dt) {
+  if (!cine.active) return;
+  if (mode === "coast" && !fly) {
+    const dx = (Math.min(slugX + 40, BOXX - 30) - controls.target.x) * Math.min(1, dt * 5);
+    controls.target.x += dx; camera.position.x += dx * 0.85;
+    camera.position.z += dx * 0.9; camera.position.y += dx * 0.34;       // pull back and up so the catch box comes into frame
+  } else if (mode === "done") { cine.wait += dt; if (cine.wait > 1.4) endCine(true); }
+  else if (mode === "idle" || mode === "charging") endCine(false);
+}
+
+// ------------------------------------------------------------------ rebuild: every part drops into place in build order
+let asm = null;
+function rebuild() {
+  if (reduceMotion) return;
+  endTour(); endCine(false); hardReset(); setFocus("all");
+  roots.forEach(r => { r.visible = false; });
+  beam.visible = beam2.visible = false;
+  asm = { t: 0, end: 0.3 + roots.length * 0.075 + 0.75 };
+  setView("overview", 1.2);
+  setState("idle", "Putting the bench together, in build order.");
+  syncUi();
+}
+function updateAsm(dt) {
+  if (!asm) return;
+  asm.t += dt;
+  roots.forEach((r, i) => {
+    const k = clamp((asm.t - 0.3 - i * 0.075) / 0.65, 0, 1);
+    r.visible = k > 0 && (r !== coilGroup || !$("bare").checked);
+    r.position.y = r.userData.baseY + Math.pow(1 - k, 3) * 240;
+  });
+  if (asm.t >= asm.end) {
+    asm = null;
+    roots.forEach(r => { r.position.y = r.userData.baseY; });
+    beam.visible = beam2.visible = true;
+    hardReset();
+  }
+}
+$("rebuild").addEventListener("click", rebuild);
+if (reduceMotion) $("rebuild").hidden = true;
+
+// ------------------------------------------------------------------ guided tour
+const TOUR = [
+  { title: "The bank", view: "bank", focus: "all", text: "Two 0.1 F, 63 V capacitors in series make 0.05 F at 126 V: 397 J, about the energy of a 40 kg weight dropped from one metre. A 10 kΩ resistor across each can keeps the voltage split even, and the 1 kΩ bleeder drains the bank in under three minutes." },
+  { title: "Charging", view: "charge", focus: "charge", text: "The bench supply fills the bank at 2 A through a blocking diode and the knife switch. The switch is opened before every shot, so the supply never sees the pulse." },
+  { title: "The pulse loop", view: "loop", focus: "pulse", text: "Firing closes two IGBTs in parallel. Up to 372 A runs from C1 +, through the collector post and the IGBTs, through the coil, and back to C2 −, all on 10 AWG wire kept as short as the layout allows." },
+  { title: "The coil", view: "coil", focus: "all", cut: true, field: true, text: "164 turns in four layers on a printed former. At peak current the centre of the bore reaches about 1.5 T and pulls the 34.6 g steel slug toward the middle of the coil." },
+  { title: "Cut-off", view: "control", focus: "control", text: "When the slug's nose breaks the infrared beam at the coil exit, the ESP32 tells the gate driver to open the IGBTs, 5.52 ms after firing at 126 V. A second gate past the muzzle times the exit speed." },
+  { title: "The flyback path", view: "flyback", focus: "flyback", text: "The coil's current cannot stop at once. After cut-off it circulates through the flyback diode and a 0.20 Ω resistor, which burns the leftover energy in about half a millisecond so the coil stops pulling the slug backwards." },
+  { title: "One shot", view: "overview", focus: "all", text: "That is the whole machine. Fire it to watch the current, the field and the slug together, slowed down about a thousand times." },
+];
+let tourI = -1;
+function showTour(i) {
+  if (asm) return;
+  if (mode !== "idle") { endCine(false); hardReset(); }
+  tourI = i;
+  const s = TOUR[i];
+  setFocus(s.focus);
+  tourCut = !!s.cut; tourField = !!s.field; applyCut();
+  setView(s.view, 1.3);
+  $("tour-step").textContent = `${i + 1} / ${TOUR.length}`;
+  $("tour-title").textContent = s.title;
+  $("tour-text").textContent = s.text;
+  $("tour-back").disabled = i === 0;
+  $("tour-next").textContent = i === TOUR.length - 1 ? "Fire" : "Next";
+  $("tour").hidden = false;
+}
+function endTour() {
+  if (tourI < 0) return;
+  tourI = -1; $("tour").hidden = true;
+  tourCut = tourField = false; applyCut();
+  setFocus("all");
+}
+$("tour-start").addEventListener("click", () => showTour(0));
+$("tour-start-2").addEventListener("click", () => showTour(0));
+$("tour-end").addEventListener("click", endTour);
+$("tour-back").addEventListener("click", () => showTour(Math.max(0, tourI - 1)));
+$("tour-next").addEventListener("click", () => { if (tourI === TOUR.length - 1) { endTour(); fire(); } else showTour(tourI + 1); });
+
+// ------------------------------------------------------------------ chart: drag across it to scrub through the shot
+const chart = $("chart");
+const CH = { padL: 56, padR: 52, padT: 16, padB: 36, tMax: 10 };
+function drawChart() {
+  const c = chart.getContext("2d"), W = chart.width, H = chart.height;
+  const mu = css("--muted"), ln = css("--line"), ac = css("--accent"), ac2 = css("--accent-2"), fg = css("--fg");
+  c.clearRect(0, 0, W, H);
+  const { padL, padR, padT, padB, tMax } = CH, iMax = 600, vMax = 24;
+  const X = t => padL + (t / tMax) * (W - padL - padR);
+  const Yi = i => H - padB - (i / iMax) * (H - padT - padB);
+  const Yv = v => H - padB - (v / vMax) * (H - padT - padB);
+  c.font = "20px 'IBM Plex Mono', monospace"; c.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) {
+    const y = Yi(k * 150); c.strokeStyle = ln; c.beginPath(); c.moveTo(padL, y); c.lineTo(W - padR, y); c.stroke();
+    c.fillStyle = ac; c.textAlign = "right"; c.fillText(String(k * 150), padL - 8, y + 6);
+    c.fillStyle = ac2; c.textAlign = "left"; c.fillText(String(k * 6), W - padR + 8, y + 6);
+  }
+  c.fillStyle = mu; c.textAlign = "center";
+  for (let t = 0; t <= 10; t += 2) c.fillText(t + " ms", X(t), H - 10);
+  // cut-off marker
+  c.setLineDash([6, 6]); c.strokeStyle = mu; c.beginPath(); c.moveTo(X(data.tcut), padT); c.lineTo(X(data.tcut), H - padB); c.stroke(); c.setLineDash([]);
+  const upto = mode === "idle" || mode === "charging" ? -1 : Math.min(simT, tEnd());
+  const series = (arr, Y, col, full) => {
+    c.strokeStyle = col; c.lineWidth = full ? 2 : 3; c.globalAlpha = full ? 0.25 : 1;
+    c.beginPath();
+    let started = false;
+    for (let k = 0; k < data.t.length; k++) {
+      const t = data.t[k]; if (!full && t > upto) break;
+      const x = X(t), y = Y(arr[k]);
+      if (!started) { c.moveTo(x, y); started = true; } else c.lineTo(x, y);
+    }
+    if (!full && upto > 0) c.lineTo(X(upto), Y(interp(arr, upto)));
+    c.stroke(); c.globalAlpha = 1;
+  };
+  series(data.i, Yi, ac, true); series(data.v, Yv, ac2, true);
+  if (upto > 0) {
+    // filled area under the current trace, then both traces and the playhead
+    c.fillStyle = ac; c.globalAlpha = 0.12; c.beginPath(); c.moveTo(X(data.t[0]), Yi(0));
+    for (let k = 0; k < data.t.length && data.t[k] <= upto; k++) c.lineTo(X(data.t[k]), Yi(data.i[k]));
+    c.lineTo(X(upto), Yi(interp(data.i, upto))); c.lineTo(X(upto), Yi(0)); c.closePath(); c.fill(); c.globalAlpha = 1;
+    series(data.i, Yi, ac, false); series(data.v, Yv, ac2, false);
+    c.strokeStyle = fg; c.globalAlpha = 0.55; c.lineWidth = 1.5; c.beginPath(); c.moveTo(X(upto), padT); c.lineTo(X(upto), H - padB); c.stroke(); c.globalAlpha = 1;
+    c.fillStyle = ac; c.beginPath(); c.arc(X(upto), Yi(interp(data.i, upto)), 6, 0, 7); c.fill();
+    c.fillStyle = ac2; c.beginPath(); c.arc(X(upto), Yv(interp(data.v, upto)), 6, 0, 7); c.fill();
+  }
+}
+{
+  const tAt = e => { const r = chart.getBoundingClientRect(), x = (e.clientX - r.left) * (chart.width / r.width); return (x - CH.padL) / (chart.width - CH.padL - CH.padR) * CH.tMax; };
+  let dragging = false;
+  chart.addEventListener("pointerdown", e => { dragging = true; chart.setPointerCapture(e.pointerId); endCine(false); scrubTo(tAt(e)); });
+  chart.addEventListener("pointermove", e => { if (dragging) scrubTo(tAt(e)); });
+  const stop = () => { dragging = false; };
+  chart.addEventListener("pointerup", stop); chart.addEventListener("pointercancel", stop);
+  chart.addEventListener("keydown", e => {
+    const d = e.key === "ArrowRight" ? 0.1 : e.key === "ArrowLeft" ? -0.1 : 0;
+    if (d) { e.preventDefault(); scrubTo((mode === "shot" ? simT : 0) + d); }
+  });
+}
+
+// ------------------------------------------------------------------ results table
+function renderResults() {
+  $("res-v").textContent = V;
+  const d = data, vsw = d.vend + d.icut * 0.2 + 0.9;
+  const rows = [
+    ["Peak current", `${Math.round(d.ipk)} A at ${d.tpk.toFixed(2)} ms`],
+    ["Cut-off (gate)", `${d.tcut.toFixed(2)} ms`],
+    ["Current at cut-off", `${Math.round(d.icut)} A`],
+    ["Bank left at", `${d.vend.toFixed(1)} V`],
+    ["Energy drawn", `${Math.round(d.edrawn)} J`],
+    ["Switch at turn-off", `≈ ${Math.round(vsw)} V`],
+    ["Speed at cut-off", `${d.vcut.toFixed(1)} m/s`],
+    ["Exit speed (sim.)", `${d.vexit.toFixed(1)} m/s`],
+    ["Kinetic energy", `${d.ek.toFixed(2)} J`],
+    ["Efficiency, drawn / stored", `${(100 * d.ek / d.edrawn).toFixed(1)} % / ${(100 * d.ek / (0.5 * 0.05 * V * V)).toFixed(1)} %`],
+  ];
+  const tb = $("results"); tb.innerHTML = "";
+  rows.forEach(([k, v]) => { const tr = document.createElement("tr"); tr.innerHTML = "<td></td><td></td>"; tr.children[0].textContent = k; tr.children[1].textContent = v; tb.appendChild(tr); });
+  $("res-note").textContent = V === 126
+    ? "Matches the framework: 372 A, 5.52 ms, 312 A, 90.6 V, 192 J, 154 V, 17.8 m/s, 5.5 J, 1.4 %. Expected real muzzle speed after eddy, friction and back-EMF losses: 15–16.5 m/s."
+    : V === 120 ? "120 V is the top the bench supply can reach. Same model; the doc's numbers are the 126 V case."
+    : "Same model at a lower charge, for the step-up shots in the build plan. The doc's numbers are the 126 V case.";
+}
+
+// ------------------------------------------------------------------ panel tabs
+const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
+tabs.forEach(t => t.addEventListener("click", () => {
+  tabs.forEach(x => { const on = x === t; x.setAttribute("aria-selected", on ? "true" : "false"); $(x.getAttribute("aria-controls")).hidden = !on; });
+  drawChart();
+}));
+
+// ------------------------------------------------------------------ build photos
+const PHOTOS = [
+  { src: "photos/build-night.jpg", cap: "Build night. Soldering leads onto the plate, with the two capacitors, the terminal strip and the bench supply on the table." },
+  { src: "photos/bench-wired.jpg", cap: "The bank, knife switch, terminal strip and IGBT heatsink bolted to the plywood. Supply set to 15 V, meter probes across the capacitors." },
+];
+const lightbox = $("lightbox");
+let photoI = 0, photoFrom = null;
+function showPhoto(i) {
+  photoI = (i + PHOTOS.length) % PHOTOS.length;
+  const btn = document.querySelector(`.shot[data-photo="${photoI}"] img`);
+  $("lb-img").src = PHOTOS[photoI].src; $("lb-img").alt = btn.alt;
+  $("lb-cap").textContent = PHOTOS[photoI].cap;
+  lightbox.hidden = false; $("lb-close").focus();
+}
+function closePhoto() { lightbox.hidden = true; if (photoFrom) photoFrom.focus(); }
+document.querySelectorAll(".shot").forEach(b => b.addEventListener("click", () => { photoFrom = b; showPhoto(Number(b.dataset.photo)); }));
+$("lb-close").addEventListener("click", closePhoto);
+$("lb-next").addEventListener("click", () => showPhoto(photoI + 1));
+lightbox.addEventListener("click", e => { if (e.target === lightbox || e.target.tagName === "FIGURE") closePhoto(); });
+window.addEventListener("keydown", e => {
+  if (!lightbox.hidden) {
+    if (e.key === "Escape") closePhoto();
+    else if (e.key === "ArrowRight" || e.key === "ArrowLeft") showPhoto(photoI + (e.key === "ArrowRight" ? 1 : -1));
+    return;
+  }
+  if (e.key === "Escape") { if (sel) deselect(); else endTour(); }
+});
+
+// ------------------------------------------------------------------ loop
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h); composer.setSize(w, h); labelRenderer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+new MutationObserver(drawChart).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawChart);
+resize(); buildParts(); hardReset(); renderResults();
+// open on a slow move in from a wider, higher angle
+if (!reduceMotion) { camera.position.set(760, 760, 1060); flyTo(HOME.pos, HOME.tgt, 2.6); }
+let lastFrame = performance.now();
+renderer.setAnimationLoop((now) => {
+  const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
+  updateAsm(dt);
+  step(dt);
+  updateFlows(dt);
+  updateFx(dt);
+  updateSelection(now);
+  updateCine(dt);
+  updateFly(dt);
+  controls.update();
+  composer.render();
+  labelRenderer.render(scene, camera);
+});
+window.__view = (px, py, pz, tx, ty, tz) => { fly = null; camera.position.set(px, py, pz); controls.target.set(tx, ty, tz); controls.update(); };
+window.__t = { scrubTo, setFocus, fire, recharge, rebuild, showTour, endTour, setView, state: () => ({ mode, simT, slugX, focusKey }) };
+window.__ready = true;
+</script>
+</body>
+</html>
