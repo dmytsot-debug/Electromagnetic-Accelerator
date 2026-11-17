@@ -110,5 +110,5 @@ with schemdraw.Drawing(show=False) as d:
         'Symbols with the same name are wired together: every +5V is one wire, every GND is one wire, every +15V is one wire, every EMIT is one wire.\n'
         'GND (ESP32 half) and EMIT (IGBT half) must NEVER connect. In KiCad, use GND only on the ESP32 half and a label called EMIT on the IGBT half.',
         fontsize=10.5, color='#333')
-    d.save(OUT, dpi=170)
+    d.save(OUT, dpi=170, transparent=False)
 print('ok')
