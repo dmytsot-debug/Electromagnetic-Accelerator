@@ -15,18 +15,19 @@ with schemdraw.Drawing(show=False) as d:
 
     # U1 gate driver
     U1 = elm.Ic(pins=[elm.IcPin(name='LED+', pin='2', side='left', slot='2/2'),
-                      elm.IcPin(name='LED−', pin='3', side='left', slot='1/2'),
-                      elm.IcPin(name='VO', pin='6,7', side='right', slot='3/3'),
-                      elm.IcPin(name='VCC', pin='8', side='right', slot='2/3'),
-                      elm.IcPin(name='VEE', pin='5', side='right', slot='1/3')],
-                size=(3.2, 3), leadlen=1.0, fill='#fff9e6').anchor('center').at((0, 5))
+                      elm.IcPin(name='LED-', pin='3', side='left', slot='1/2'),
+                      elm.IcPin(name='VCC', pin='8', side='right', slot='4/4'),
+                      elm.IcPin(name='VO', pin='7', side='right', slot='3/4'),
+                      elm.IcPin(name='VO', pin='6', side='right', slot='2/4'),
+                      elm.IcPin(name='VEE', pin='5', side='right', slot='1/4')],
+                size=(3.2, 3.8), leadlen=1.0, fill='#fff9e6').anchor('center').at((0, 5))
     d += U1.label('U1\nHCPL-3120', loc='top', fontsize=12)
 
     # U2 isolated DC-DC
-    U2 = elm.Ic(pins=[elm.IcPin(name='+Vin', pin='2', side='left', slot='2/2'),
-                      elm.IcPin(name='−Vin', pin='1', side='left', slot='1/2'),
+    U2 = elm.Ic(pins=[elm.IcPin(name='+Vin', pin='1', side='left', slot='2/2'),
+                      elm.IcPin(name='-Vin', pin='2', side='left', slot='1/2'),
                       elm.IcPin(name='+Vout', pin='7', side='right', slot='2/2'),
-                      elm.IcPin(name='−Vout', pin='5', side='right', slot='1/2')],
+                      elm.IcPin(name='-Vout', pin='5', side='right', slot='1/2')],
                 size=(3.2, 2), leadlen=1.0, fill='#fff9e6').anchor('center').at((0, -3))
     d += U2.label('U2\nMEJ1S0515SC\n5 V in, 15 V out', loc='bottom', fontsize=11, ofst=0.3)
 
@@ -52,9 +53,9 @@ with schemdraw.Drawing(show=False) as d:
     d += elm.Label().at((-9.9, 3.0)).label('from GPIO26', fontsize=10, color='#555')
 
     # ESP32 side power for U2
-    d += elm.Line().at(U2.pin2).left(0.8)
-    d += elm.Vdd().label('+5V')
     d += elm.Line().at(U2.pin1).left(0.8)
+    d += elm.Vdd().label('+5V')
+    d += elm.Line().at(U2.pin2).left(0.8)
     d += elm.Ground()
     d += elm.Capacitor(polar=True).at((-6, -1.8)).down(2.4).label('C1\n10 µF\n25 V', loc='bottom')
     d += elm.Ground()
@@ -67,7 +68,12 @@ with schemdraw.Drawing(show=False) as d:
     d += elm.GroundSignal().label('EMIT', loc='right', color=GRN)
 
     # gate path
-    d += elm.Line().at(U1['VO']).right(0.6)
+    d += elm.Line().at(U1.pin6).right(0.6)
+    d += elm.Dot()
+    d += elm.Line().up().toy(U1.pin7)
+    d += elm.Dot()
+    d += elm.Line().at(U1.pin7).right(0.6)
+    d += elm.Label().at((U1.pin7[0] + 0.75, U1.pin7[1] - 0.45)).label('join 7 and 6', fontsize=8, color='#555', halign='left')
     d += elm.Resistor().right(2.6).label('R2  4.7 Ω')
     d += elm.Line().right(0.8)
     g1 = d.add(elm.Dot())

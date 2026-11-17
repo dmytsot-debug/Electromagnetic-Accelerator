@@ -42,8 +42,8 @@ ax.text(24.6,6.6,'1',color=SILK,fontsize=7,ha='center',va='center'); ax.text(35.
 ax.text(24.6,14.22,'4',color=SILK,fontsize=7,ha='center',va='center'); ax.text(35.4,14.22,'5',color=SILK,fontsize=7,ha='center',va='center')
 # U2 SIP straddling slot
 ax.add_patch(Rectangle((20.25,19.6),19.5,5,fc='#2b2b2b',ec='k',lw=0.6,zorder=1,alpha=0.85))
-for x,n in [(23.65,'1'),(26.19,'2'),(33.81,'5'),(38.89,'7')]:
-    pad(x,23.3,sq=(n=='1')); ax.text(x,26.0,n,color=SILK,fontsize=7,ha='center')
+for x,n,f in [(23.65,'1','+Vin'),(26.19,'2','-Vin'),(33.81,'5','-Vout'),(38.89,'7','+Vout')]:
+    pad(x,23.3,sq=(n=='1')); ax.text(x,26.2,n+'\n'+f,color=SILK,fontsize=7,ha='center',va='top')
 ax.text(30,20.9,'U2  MEJ1S0515SC',color='white',ha='center',fontsize=7.5,fontweight='bold',zorder=5)
 # ESP32 half
 for i,n in enumerate(['5V','GND','TRIG']):
@@ -63,7 +63,7 @@ ax.add_patch(Rectangle((54.6,9.0),5.4,10.6,fc='#3a8f5c',ec='k',lw=0.6))
 pad(57.3,11.7,sq=True,r=1.1); pad(57.3,16.78,r=1.1)
 ax.text(60.8,11.7,'1 GATE',color='#333',fontsize=8.5,ha='left',va='center'); ax.text(60.8,16.78,'2 EMIT',color='#333',fontsize=8.5,ha='left',va='center')
 lab(57.3,21.0,'J2',fs=9)
-ecap(41.5,28.5,6.3,'C2','47 µF')
+ecap(42,33,6.3,'C2','47 µF')
 ax.add_patch(Rectangle((51-1.25,21.0+1.93),2.5,6.3,fc='#d8c39a',ec='k',lw=0.6)); pad(51,21.0); pad(51,31.16)
 lab(47.6,26.1,'R5\n1.5 kΩ',fs=8)
 ax.add_patch(Circle((56.5,28.6),1.6,fc='#5ad16a',ec='k',lw=0.6)); pad(55.23,28.6,sq=True,r=0.6); pad(57.77,28.6,r=0.6)
