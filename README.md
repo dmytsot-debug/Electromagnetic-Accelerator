@@ -32,7 +32,8 @@ Calculations for the single-stage design are final (updated 2026-11-10 for the o
 - `docs/theoretical-framework.md` all formulas and values, with figures
 - `docs/design-review.md` open issues and numbers that changed from the earlier design
 - `docs/divider-perfboard.md` bank-voltage divider perfboard layout, build order and meter checks
-- `docs/figures/` system diagram, coil winding and divider perfboard drawings (sources in `docs/figures/src/`)
+- `docs/esp32-wiring.md` ESP32 wiring diagram, pin table, wire list and open flags
+- `docs/figures/` system diagram, coil winding, divider perfboard and ESP32 wiring drawings (sources in `docs/figures/src/`)
 - `model3d/` interactive 3D bench: [public link](https://claude.ai/artifact/MuPe8d1T68obQ319Ne9it8)
 - `simulation/coilgun_model.py` hand calculations + circuit/projectile simulation (numpy only); see `simulation/README.md`
 - `kicad/` KiCad projects (schematics and PCB layouts), not started
