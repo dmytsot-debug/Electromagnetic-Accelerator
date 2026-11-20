@@ -79,15 +79,20 @@ PARTS = [  # (ref, value, pad a, pad b, where)
 # ---------------------------------------------------------------- wires
 # id, from pad, via points, to pad, function, marking, short label, label segment index, description
 RIB, SMO = "ribbed (−)", "smooth"
+REAL = {   # wire id -> (colour name, drawing colour): the team's wire colours for the ESP32 pins
+    "W8": ("red", "#d32f2f"), "W7": ("orange", "#f57c00"), "W3": ("yellow", "#e0b800"),
+    "W5": ("blue", "#1565c0"), "W2": ("purple", "#7b3fb0"), "W4": ("black", "#111111"),
+    "W1": ("not chosen yet", "#9aa0a8"), "W6": ("not chosen yet", "#9aa0a8"),
+}
 WIRES = [
-    ("W1", "ESP.D34", [], "DV.TAP", "sig", SMO, "W1 · D34 (GPIO34) ← TAP · smooth", 0, "bank-voltage reading, 0–2.16 V"),
-    ("W2", "ESP.GND_R", [(1360, 718), (1360, 168), (760, 168)], "DV.GND", "gnd", RIB, "W2 · GND (pin by 3V3) → divider GND = bank − · ribbed", 2, "the ground tie to bank −"),
-    ("W3", "ESP.3V3", [(1340, 754), (1340, 1000), (740, 1000)], "GD.3V3", "v33", SMO, "W3 · 3V3 → gate driver PCB 3V3 in (pull-ups only) · smooth", 2, "3.3 V for the two 10 kΩ pull-ups"),
-    ("W4", "ESP.VIN", [], "J1.1", "v5", SMO, "W4 · VIN → J1 pin 1 (5 V) · smooth", 0, "gate driver logic 5 V and both IR LEDs"),
-    ("W5", "ESP.GND_L", [], "J1.2", "gnd", RIB, "W5 · GND (pin by VIN) → J1 pin 2 · ribbed", 0, "gate driver ESP32-side GND, LED and PT returns"),
-    ("W6", "ESP.D26", [], "J1.3", "sig", SMO, "W6 · D26 (GPIO26) → J1 pin 3 TRIG · smooth", 0, "HIGH = IGBTs on (confirm on the gate driver)"),
-    ("W7", "ESP.D27", [], "GD.G1SIG_E", "sig", SMO, "W7 · D27 (GPIO27) ← gate 1 SIG · smooth", 0, "cut-off interrupt, rising edge"),
-    ("W8", "ESP.D25", [], "GD.G2SIG", "sig", SMO, "W8 · D25 (GPIO25) ← gate 2 SIG · smooth", 0, "chronograph input"),
+    ("W1", "ESP.D34", [], "DV.TAP", "sig", SMO, "W1 · D34 (GPIO34) ← TAP · colour not chosen", 0, "bank-voltage reading, 0–2.16 V"),
+    ("W2", "ESP.GND_R", [(1360, 718), (1360, 168), (760, 168)], "DV.GND", "gnd", RIB, "W2 · GND (pin by 3V3) → divider GND = bank − · PURPLE", 2, "the ground tie to bank −"),
+    ("W3", "ESP.3V3", [(1340, 754), (1340, 1000), (740, 1000)], "GD.3V3", "v33", SMO, "W3 · 3V3 → gate driver PCB 3V3 in (pull-ups only) · YELLOW", 2, "3.3 V for the two 10 kΩ pull-ups"),
+    ("W4", "ESP.VIN", [], "J1.1", "v5", SMO, "W4 · VIN → J1 pin 1 (5 V) · BLACK", 0, "gate driver logic 5 V and both IR LEDs"),
+    ("W5", "ESP.GND_L", [], "J1.2", "gnd", RIB, "W5 · GND (pin by VIN) → J1 pin 2 · BLUE", 0, "gate driver ESP32-side GND, LED and PT returns"),
+    ("W6", "ESP.D26", [], "J1.3", "sig", SMO, "W6 · D26 → J1 TRIG · colour not chosen", 0, "HIGH = IGBTs on (confirm on the gate driver)"),
+    ("W7", "ESP.D27", [], "GD.G1SIG_E", "sig", SMO, "W7 · D27 (GPIO27) ← gate 1 SIG · ORANGE", 0, "cut-off interrupt, rising edge"),
+    ("W8", "ESP.D25", [], "GD.G2SIG", "sig", SMO, "W8 · D25 (GPIO25) ← gate 2 SIG · RED", 0, "chronograph input"),
 ]
 wn = 9
 for g in ("G1", "G2"):
@@ -99,6 +104,7 @@ WIRES += [
     ("W17", "BL.+", [], "DV.BANK+", "hv", SMO + " + red tape", "W17 · 126 V · smooth + red tape", 0, "bank + from the bleeder tab (HV)"),
     ("W18", "BL.-", [], "DV.BANK-", "gnd", RIB, "W18 · bank − · ribbed", 0, "bank − from the bleeder tab"),
 ]
+WIRES = [(w[0], w[1], w[2], w[3], w[4], REAL[w[0]][0] if w[0] in REAL else w[5]) + tuple(w[6:]) for w in WIRES]
 USB = ((1200, 822), (1200, 880))                 # battery bank's own USB cable into the board's micro-USB
 
 # what the design says must be connected, as pad pairs on the same net,
@@ -175,6 +181,16 @@ def verify():
             errs.append(f"{p} carries {n} wires; one socket holds one 18 AWG wire")
         if p.startswith(("DV.", "GD.", "G1.", "G2.", "BL.", "J1.")) and n > 1:
             errs.append(f"{p} carries {n} wires")
+    # the team's colours: one colour per wire, black and red never on GND, every ESP32 wire has an entry
+    seen = {}
+    for w in WIRES:
+        if w[0] in REAL and REAL[w[0]][0] != "not chosen yet":
+            if REAL[w[0]][0] in seen:
+                errs.append(f"colour {REAL[w[0]][0]} used on {seen[REAL[w[0]][0]]} and {w[0]}")
+            seen[REAL[w[0]][0]] = w[0]
+    for w in WIRES:
+        if (w[1].startswith("ESP.") or w[3].startswith("ESP.")) and w[0] not in REAL:
+            errs.append(f"{w[0]} reaches the ESP32 but has no colour entry")
     # GPIO rules
     for name, role in PIN_ROLE.items():
         g = GPIO[name]
@@ -224,6 +240,10 @@ def verify():
 
 
 # ---------------------------------------------------------------- drawing
+def wcol(w):
+    return REAL[w[0]][1] if w[0] in REAL else COL[w[4]]
+
+
 o = []
 A = o.append
 F = "font-family:'Liberation Sans','DejaVu Sans',Arial,sans-serif"
@@ -318,7 +338,7 @@ def draw(crossings):
     # ground banner
     rect(40, 84, 1720, 140, fill="url(#hz)", stroke="#222", sw=1.5, rx=6)
     rect(52, 92, 1708, 132, fill="#fff8d6", stroke="none", rx=4)
-    text(66, 110, "ESP32 GND = BANK − (the 126 V bank's negative). Every GND on this sheet (black wires, ⏚) is the bank's negative through W2 → divider → W18.", 15, weight="bold")
+    text(66, 110, "ESP32 GND = BANK − (the 126 V bank's negative). Every GND on this sheet (⏚: blue W5, purple W2, ribbed returns) is the bank's negative through W2 → divider → W18.", 15, weight="bold")
     text(66, 127, "Power the ESP32 only from the 5 V USB battery bank. Never plug in a laptop while the bank is connected. Inputs are 3.3 V max: nothing from 5 V or the bank may reach a GPIO.", 14)
 
     # ---- blocks
@@ -396,11 +416,11 @@ def draw(crossings):
     for w in order:
         pts, _ = segments(w)
         poly(pts, "#fff", WID[w[4]] + 7)
-        poly(pts, COL[w[4]], WID[w[4]])
+        poly(pts, wcol(w), WID[w[4]])
     for w in WIRES:            # labels, after all lines
         pts, ss = segments(w)
         (ax, ay), (bx, by) = ss[w[7]]
-        c = COL[w[4]]
+        c = wcol(w)
         if ay == by:
             text((ax + bx) / 2, ay - 8, w[6], 12, "middle", "bold" if w[4] == "hv" else "normal", c, halo=True)
         else:
@@ -496,8 +516,8 @@ def draw(crossings):
 
     # ---- legend
     lx, ly = 40, 960
-    text(lx, ly, "Colours show what a wire does. Every real wire is gold 18 AWG", 13, weight="bold")
-    text(lx, ly + 17, "(split lamp wire): ribbed conductor for GND, smooth for the rest.", 13)
+    text(lx, ly, "W1–W8 (ESP32 pins) are drawn in their real colour. Note: BLACK = 5 V here.", 13, weight="bold", fill="#b71c1c")
+    text(lx, ly + 17, "Other wires: colour shows the job (key below); gold lamp wire, ribbed = GND.", 13)
     text(lx, ly + 34, "Tag both ends of every wire with its W number.", 13, weight="bold")
     items = [("sig", "signal (3.3 V)"), ("v5", "5 V (VIN)"), ("v33", "3.3 V (3V3)"), ("gnd", "GND = bank −"), ("hv", "126 V bank +")]
     for k, (fn, lab) in enumerate(items):
@@ -518,7 +538,7 @@ def draw(crossings):
         y = ty + 48 + 20 * k
         if k % 2 == 0:
             rect(36, y - 14, 1724, y + 6, fill="#f4f6f8", stroke="none", rx=0)
-        A(f'<rect x="40" y="{y - 10}" width="10" height="10" fill="{COL[w[4]]}"/>')
+        A(f'<rect x="40" y="{y - 10}" width="10" height="10" fill="{wcol(w)}"/>')
         text(56, y, w[0], 12, weight="bold")
         text(100, y, end_name(w[1]), 12)
         text(430, y, end_name(w[3]), 12)

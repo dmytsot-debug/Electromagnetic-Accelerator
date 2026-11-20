@@ -26,18 +26,18 @@ Firmware is not written yet. GPIO numbers are the current suggestion except GPIO
 
 ## Wires
 
-Every wire is one conductor of split Southwire 18/2 lamp wire, so they are all gold. Use the ribbed conductor for GND returns and the smooth one for everything else, and tag both ends with the W number (masking-tape flag or marked heat shrink). On the ESP32 and J1 pins each wire is soldered to one female header socket and heat-shrunk.
+The team's colours for the eight ESP32 wires: red = D25, orange = D27, yellow = 3V3, blue = GND, purple = GND, black = 5 V (VIN). Blue is the GND by VIN that goes to J1 pin 2; purple is the GND by 3V3 that goes to the divider. The D34 (bank voltage) and D26 (TRIG) wires have no colour yet. The housing and bleeder wires stay split gold lamp wire: ribbed conductor for GND returns, smooth for the rest. Tag both ends of every wire with its W number. On the ESP32 and J1 pins each wire is soldered to one female header socket and heat-shrunk.
 
 | Wire | From | To | Conductor | Carries |
 |---|---|---|---|---|
-| W1 | ESP32 D34 · GPIO34 | divider TAP (DIV-J2 pin 1) | smooth | bank-voltage reading, 0–2.16 V |
-| W2 | ESP32 GND (right row, by 3V3) | divider GND (DIV-J2 pin 2) | ribbed (−) | the ground tie to bank − |
-| W3 | ESP32 3V3 | gate driver PCB 3V3 in (new) | smooth | 3.3 V for the two 10 kΩ pull-ups |
-| W4 | ESP32 VIN | gate driver J1 pin 1 (5 V) | smooth | gate driver logic 5 V and both IR LEDs |
-| W5 | ESP32 GND (left row, by VIN) | gate driver J1 pin 2 (GND) | ribbed (−) | gate driver ESP32-side GND, LED and PT returns |
-| W6 | ESP32 D26 · GPIO26 | gate driver J1 pin 3 (TRIG) | smooth | HIGH = IGBTs on (confirm on the gate driver) |
-| W7 | ESP32 D27 · GPIO27 | gate driver PCB gate 1 SIG out (new) | smooth | cut-off interrupt, rising edge |
-| W8 | ESP32 D25 · GPIO25 | gate driver PCB gate 2 SIG out (new) | smooth | chronograph input |
+| W1 | ESP32 D34 · GPIO34 | divider TAP (DIV-J2 pin 1) | not chosen yet | bank-voltage reading, 0–2.16 V |
+| W2 | ESP32 GND (right row, by 3V3) | divider GND (DIV-J2 pin 2) | purple | the ground tie to bank − |
+| W3 | ESP32 3V3 | gate driver PCB 3V3 in (new) | yellow | 3.3 V for the two 10 kΩ pull-ups |
+| W4 | ESP32 VIN | gate driver J1 pin 1 (5 V) | black | gate driver logic 5 V and both IR LEDs |
+| W5 | ESP32 GND (left row, by VIN) | gate driver J1 pin 2 (GND) | blue | gate driver ESP32-side GND, LED and PT returns |
+| W6 | ESP32 D26 · GPIO26 | gate driver J1 pin 3 (TRIG) | not chosen yet | HIGH = IGBTs on (confirm on the gate driver) |
+| W7 | ESP32 D27 · GPIO27 | gate driver PCB gate 1 SIG out (new) | orange | cut-off interrupt, rising edge |
+| W8 | ESP32 D25 · GPIO25 | gate driver PCB gate 2 SIG out (new) | red | chronograph input |
 | W9 | gate driver PCB 1: LED + (after 150 Ω) | gate 1 housing: LED anode (long leg) | smooth | gate 1: IR LED anode, ≈ 24 mA |
 | W10 | gate driver PCB 1: LED − (GND) | gate 1 housing: LED cathode | ribbed (−) | gate 1: IR LED cathode to GND |
 | W11 | gate driver PCB 1: SIG (10 kΩ to 3V3) | gate 1 housing: PT collector | smooth | gate 1: phototransistor collector |
@@ -59,6 +59,7 @@ Every wire is one conductor of split Southwire 18/2 lamp wire, so they are all g
 
 ## Flags before wiring
 
+0. **Black is the 5 V wire.** Almost every reference, kit and teammate reads black as ground. The likely mistake is someone pushing the black socket onto a GND pin or J1 pin 2. That shorts the battery bank's 5 V straight to ground through the board: the bank cuts out (and TRIG floats, flag 1) or the board's power diode burns. Swapping black onto a GND wire and using a spare colour for 5 V removes that trap. If the team keeps black = 5 V, wrap red tape on both ends of it.
 1. **TRIG floats while the ESP32 boots, resets, is being flashed, or if W6's socket falls off.** A floating optocoupler input can pick up enough noise to turn the IGBTs on with the bank charged. If the built board has no TRIG-to-GND resistor on the ESP32 side, solder 10 kΩ between J1 pin 3 and pin 2 while you are adding the gate parts.
 2. **Confirm J1's pin order** against the built board (this sheet: pin 1 = 5 V, pin 2 = GND, pin 3 = TRIG) and that TRIG HIGH means IGBTs on. Check with a meter on J2 (gate to emitter) with the bank disconnected: about +15 V with TRIG high, about 0 V with it low.
 3. **The pin map conflicts with the bench sims.** `simulation/bench_sims` says "pins match the gun" but uses GPIO18 = trigger, GPIO26 = gate 2, GPIO25 = arm button. This sheet uses GPIO26 = TRIG and GPIO25 = gate 2. Pick one before anyone wires or flashes; changing the drawing is one line per pin in the script.
