@@ -4,7 +4,7 @@ The wiring is defined once (pads, wires, the parts inside the perfboard) and bot
 checks read it. Running this script first verifies the wiring against the connection list in the
 design (every required connection present, nothing extra joined, pin rules for the ESP32), then
 writes esp32-wiring.svg next to it and prints the pin table and wire list as Markdown. Render with
-  node docs/figures/src/render.js 2 docs/figures/esp32-wiring.png esp32-wiring.svg 1760 1600
+  node docs/figures/src/render.js 2 docs/figures/esp32-wiring.png esp32-wiring.svg 1760 1520
 
 Board assumed: DOIT ESP32 DEVKIT V1, 30 pins (ESP32-WROOM-32), top view, USB at the bottom.
 Pins are named by their silkscreen label (D34, VIN, 3V3 ...), which is also the GPIO number.
@@ -36,86 +36,84 @@ for i, n in enumerate(LEFT):
 for i, n in enumerate(RIGHT):
     PADS["ESP." + ("GND_R" if n == "GND" else n)] = (PXR, pin_y(i), n)
 
-PB = (470, 190, 800, 790)                        # perfboard block (divider + gate resistors)
+DV = (470, 190, 800, 440)                        # divider perfboard (built)
+GD = (470, 480, 800, 930)                        # gate driver PCB, ESP32 side of the slot (built; optical-gate resistors added)
 PADS.update({
-    "PB.BANK+": (470, 300, "bank + (DIV-J1 pin 1)"),
-    "PB.BANK-": (470, 340, "bank − (DIV-J1 pin 2)"),
-    "PB.TAP": (800, 358, "TAP (DIV-J2 pin 1)"),
-    "PB.G2SIG": (800, 502, "gate 2 SIG"),
-    "PB.G1SIG_E": (800, 574, "gate 1 SIG"),
-    "PB.GND": (700, 790, "GND (DIV-J2 pin 2)"),
-    "PB.3V3": (740, 790, "3V3 in"),
-    "PB.5V": (770, 790, "5 V in"),
+    "DV.BANK+": (470, 300, "bank + (DIV-J1 pin 1)"),
+    "DV.BANK-": (470, 340, "bank − (DIV-J1 pin 2)"),
+    "DV.TAP": (800, 358, "TAP (DIV-J2 pin 1)"),
+    "DV.GND": (760, 190, "GND (DIV-J2 pin 2)"),
+    "GD.G2SIG": (800, 502, "gate 2 SIG out (new)"),
+    "J1.3": (800, 538, "J1 pin 3  TRIG"),
+    "GD.G1SIG_E": (800, 574, "gate 1 SIG out (new)"),
+    "J1.2": (800, 718, "J1 pin 2  GND"),
+    "J1.1": (800, 754, "J1 pin 1  5 V"),
+    "GD.3V3": (740, 930, "3V3 in (new)"),
 })
 for g, y0 in (("G1", 520), ("G2", 660)):
-    for k, (s, lab) in enumerate((("LEDA", "LED + (after 150 Ω)"), ("LEDK", "LED − (GND)"), ("PTC", "SIG (10 kΩ to 3V3)"), ("PTE", "PT E (GND)"))):
-        PADS[f"PB.{g}{s}"] = (470, y0 + 30 * k, f"{g[1]}: {lab}")
-        PADS[f"{g}.{s}"] = (280, y0 + 30 * k, {"LEDA": "LED anode (long leg)", "LEDK": "LED cathode", "PTC": "PT collector", "PTE": "PT emitter"}[s])
+    for k, (s_, lab) in enumerate((("LEDA", "LED + (after 150 Ω)"), ("LEDK", "LED − (GND)"), ("PTC", "SIG (10 kΩ to 3V3)"), ("PTE", "PT E (GND)"))):
+        PADS[f"GD.{g}{s_}"] = (470, y0 + 30 * k, f"{g[1]}: {lab}")
+        PADS[f"{g}.{s_}"] = (280, y0 + 30 * k, {"LEDA": "LED anode (long leg)", "LEDK": "LED cathode", "PTC": "PT collector", "PTE": "PT emitter"}[s_])
 PADS.update({
     "BL.+": (280, 300, "bleeder + tab"),
     "BL.-": (280, 340, "bleeder − tab"),
-    "J1.1": (890, 910, "pin 1  5 V"),
-    "J1.2": (890, 880, "pin 2  GND"),
-    "J1.3": (890, 850, "pin 3  TRIG"),
-    "S1": (1060, 940, "S1"),
 })
 
 # ---------------------------------------------------------------- the parts inside blocks (not wires): nets they tie, resistors they put between nets
 TIES = [   # pads joined by copper inside one block
-    ("ESP.GND_L", "ESP.GND_R"),                                                  # both GND pins are one net on the board
-    ("PB.GND", "PB.BANK-"), ("PB.GND", "PB.G1LEDK"), ("PB.GND", "PB.G1PTE"), ("PB.GND", "PB.G2LEDK"), ("PB.GND", "PB.G2PTE"),
-    ("PB.G1SIG_E", "PB.G1PTC"), ("PB.G2SIG", "PB.G2PTC"),
+    ("ESP.GND_L", "ESP.GND_R"),                                                  # both GND pins are one net on the ESP32 board
+    ("DV.GND", "DV.BANK-"),                                                      # divider: J2 GND = J1 bank −
+    ("J1.2", "GD.G1LEDK"), ("J1.2", "GD.G1PTE"), ("J1.2", "GD.G2LEDK"), ("J1.2", "GD.G2PTE"),   # gate driver ESP32-side GND
+    ("GD.G1SIG_E", "GD.G1PTC"), ("GD.G2SIG", "GD.G2PTC"),
 ]
 PARTS = [  # (ref, value, pad a, pad b, where)
-    ("R1", 470e3, "PB.BANK+", "PB.TAP", "perfboard, divider"),
-    ("R2", 8.2e3, "PB.TAP", "PB.GND", "perfboard, divider"),
-    ("C1", 1e-9, "PB.TAP", "PB.GND", "perfboard, divider"),
-    ("R3", 150, "PB.5V", "PB.G1LEDA", "perfboard, gate 1 LED"),
-    ("R4", 150, "PB.5V", "PB.G2LEDA", "perfboard, gate 2 LED"),
-    ("R5", 10e3, "PB.3V3", "PB.G1SIG_E", "perfboard, gate 1 pull-up"),
-    ("R6", 10e3, "PB.3V3", "PB.G2SIG", "perfboard, gate 2 pull-up"),
+    ("R1", 470e3, "DV.BANK+", "DV.TAP", "divider perfboard"),
+    ("R2", 8.2e3, "DV.TAP", "DV.GND", "divider perfboard"),
+    ("C1", 1e-9, "DV.TAP", "DV.GND", "divider perfboard"),
+    ("RL1", 150, "J1.1", "GD.G1LEDA", "gate driver PCB, gate 1 LED"),
+    ("RL2", 150, "J1.1", "GD.G2LEDA", "gate driver PCB, gate 2 LED"),
+    ("RP1", 10e3, "GD.3V3", "GD.G1SIG_E", "gate driver PCB, gate 1 pull-up"),
+    ("RP2", 10e3, "GD.3V3", "GD.G2SIG", "gate driver PCB, gate 2 pull-up"),
 ]
 
 # ---------------------------------------------------------------- wires
 # id, from pad, via points, to pad, function, marking, short label, label segment index, description
 RIB, SMO = "ribbed (−)", "smooth"
 WIRES = [
-    ("W1", "ESP.D34", [], "PB.TAP", "sig", SMO, "W1 · D34 (GPIO34) ← TAP · smooth", 0, "bank-voltage reading, 0–2.16 V"),
-    ("W2", "ESP.GND_R", [(1360, 718), (1360, 1020), (700, 1020)], "PB.GND", "gnd", RIB, "W2 · GND (pin by 3V3) → perfboard GND = bank − · ribbed", 2, "the ground tie to bank −"),
-    ("W3", "ESP.3V3", [(1340, 754), (1340, 1000), (740, 1000)], "PB.3V3", "v33", SMO, "W3 · 3V3 → perfboard 3V3 (pull-ups) · smooth", 2, "feeds the two 10 kΩ pull-ups"),
-    ("W4", "ESP.VIN", [(1060, 754)], "S1", "v5", SMO, "W4 · VIN", 1, "VIN pin to splice S1, about 5 cm"),
-    ("W5", "S1", [(1060, 980), (770, 980)], "PB.5V", "v5", SMO, "W5 · S1 → perfboard 5 V (LED resistors) · smooth", 1, "feeds the two 150 Ω LED resistors"),
-    ("W6", "S1", [(910, 940), (910, 910)], "J1.1", "v5", SMO, "W6 · 5 V · smooth", 0, "gate driver logic supply"),
-    ("W7", "ESP.GND_L", [(1040, 718), (1040, 880)], "J1.2", "gnd", RIB, "W7 · GND · ribbed", 2, "gate driver logic ground"),
-    ("W8", "ESP.D26", [(1020, 538), (1020, 850)], "J1.3", "sig", SMO, "W8 · TRIG · smooth", 2, "HIGH = IGBTs on (confirm on the gate driver)"),
-    ("W9", "ESP.D27", [], "PB.G1SIG_E", "sig", SMO, "W9 · D27 (GPIO27) ← gate 1 SIG · smooth", 0, "cut-off interrupt, rising edge"),
-    ("W10", "ESP.D25", [], "PB.G2SIG", "sig", SMO, "W10 · D25 (GPIO25) ← gate 2 SIG · smooth", 0, "chronograph input"),
+    ("W1", "ESP.D34", [], "DV.TAP", "sig", SMO, "W1 · D34 (GPIO34) ← TAP · smooth", 0, "bank-voltage reading, 0–2.16 V"),
+    ("W2", "ESP.GND_R", [(1360, 718), (1360, 168), (760, 168)], "DV.GND", "gnd", RIB, "W2 · GND (pin by 3V3) → divider GND = bank − · ribbed", 2, "the ground tie to bank −"),
+    ("W3", "ESP.3V3", [(1340, 754), (1340, 1000), (740, 1000)], "GD.3V3", "v33", SMO, "W3 · 3V3 → gate driver PCB 3V3 in (pull-ups only) · smooth", 2, "3.3 V for the two 10 kΩ pull-ups"),
+    ("W4", "ESP.VIN", [], "J1.1", "v5", SMO, "W4 · VIN → J1 pin 1 (5 V) · smooth", 0, "gate driver logic 5 V and both IR LEDs"),
+    ("W5", "ESP.GND_L", [], "J1.2", "gnd", RIB, "W5 · GND (pin by VIN) → J1 pin 2 · ribbed", 0, "gate driver ESP32-side GND, LED and PT returns"),
+    ("W6", "ESP.D26", [], "J1.3", "sig", SMO, "W6 · D26 (GPIO26) → J1 pin 3 TRIG · smooth", 0, "HIGH = IGBTs on (confirm on the gate driver)"),
+    ("W7", "ESP.D27", [], "GD.G1SIG_E", "sig", SMO, "W7 · D27 (GPIO27) ← gate 1 SIG · smooth", 0, "cut-off interrupt, rising edge"),
+    ("W8", "ESP.D25", [], "GD.G2SIG", "sig", SMO, "W8 · D25 (GPIO25) ← gate 2 SIG · smooth", 0, "chronograph input"),
 ]
-wn = 11
+wn = 9
 for g in ("G1", "G2"):
-    for s, fn, mk, txt, d in (("LEDA", "v5", SMO, "LED +", "IR LED anode, ≈ 24 mA"), ("LEDK", "gnd", RIB, "LED −", "IR LED cathode to GND"),
-                              ("PTC", "sig", SMO, "SIG", "phototransistor collector"), ("PTE", "gnd", RIB, "PT E", "phototransistor emitter to GND")):
-        WIRES.append((f"W{wn}", f"PB.{g}{s}", [], f"{g}.{s}", fn, mk, f"W{wn} · {txt} · {mk.split(' ')[0]}", 0, f"gate {g[1]}: {d}"))
+    for s_, fn, mk, txt, d in (("LEDA", "v5", SMO, "LED +", "IR LED anode, ≈ 24 mA"), ("LEDK", "gnd", RIB, "LED −", "IR LED cathode to GND"),
+                               ("PTC", "sig", SMO, "SIG", "phototransistor collector"), ("PTE", "gnd", RIB, "PT E", "phototransistor emitter to GND")):
+        WIRES.append((f"W{wn}", f"GD.{g}{s_}", [], f"{g}.{s_}", fn, mk, f"W{wn} · {txt} · {mk.split(' ')[0]}", 0, f"gate {g[1]}: {d}"))
         wn += 1
 WIRES += [
-    ("W19", "BL.+", [], "PB.BANK+", "hv", SMO + " + red tape", "W19 · 126 V · smooth + red tape", 0, "bank + from the bleeder tab (HV)"),
-    ("W20", "BL.-", [], "PB.BANK-", "gnd", RIB, "W20 · bank − · ribbed", 0, "bank − from the bleeder tab"),
+    ("W17", "BL.+", [], "DV.BANK+", "hv", SMO + " + red tape", "W17 · 126 V · smooth + red tape", 0, "bank + from the bleeder tab (HV)"),
+    ("W18", "BL.-", [], "DV.BANK-", "gnd", RIB, "W18 · bank − · ribbed", 0, "bank − from the bleeder tab"),
 ]
 USB = ((1200, 822), (1200, 880))                 # battery bank's own USB cable into the board's micro-USB
 
-# what the design says must be connected (the connection list), as pad pairs on the same net,
+# what the design says must be connected, as pad pairs on the same net,
 # plus pairs joined through a part: (a, b, part ref)
 REQUIRED_NET = [
-    ("ESP.D34", "PB.TAP"), ("ESP.GND_R", "PB.GND"), ("PB.GND", "PB.BANK-"), ("PB.BANK-", "BL.-"),
+    ("ESP.D34", "DV.TAP"), ("ESP.GND_R", "DV.GND"), ("DV.GND", "DV.BANK-"), ("DV.BANK-", "BL.-"),
     ("ESP.D26", "J1.3"), ("ESP.VIN", "J1.1"), ("ESP.GND_L", "J1.2"),
-    ("ESP.D27", "G1.PTC"), ("ESP.D25", "G2.PTC"), ("ESP.VIN", "PB.5V"), ("ESP.3V3", "PB.3V3"),
-    ("G1.LEDK", "ESP.GND_L"), ("G1.PTE", "ESP.GND_L"), ("G2.LEDK", "ESP.GND_L"), ("G2.PTE", "ESP.GND_L"),
-    ("BL.+", "PB.BANK+"),
+    ("ESP.D27", "G1.PTC"), ("ESP.D25", "G2.PTC"), ("ESP.3V3", "GD.3V3"),
+    ("G1.LEDK", "BL.-"), ("G1.PTE", "BL.-"), ("G2.LEDK", "BL.-"), ("G2.PTE", "BL.-"),
+    ("BL.+", "DV.BANK+"),
 ]
 REQUIRED_PART = [
     ("BL.+", "ESP.D34", "R1"), ("ESP.D34", "ESP.GND_L", "R2"), ("ESP.D34", "ESP.GND_L", "C1"),
-    ("ESP.VIN", "G1.LEDA", "R3"), ("ESP.VIN", "G2.LEDA", "R4"),
-    ("ESP.3V3", "ESP.D27", "R5"), ("ESP.3V3", "ESP.D25", "R6"),
+    ("ESP.VIN", "G1.LEDA", "RL1"), ("ESP.VIN", "G2.LEDA", "RL2"),
+    ("ESP.3V3", "ESP.D27", "RP1"), ("ESP.3V3", "ESP.D25", "RP2"),
 ]
 PIN_ROLE = {"D34": "in", "D26": "out", "D27": "in", "D25": "in"}   # GPIO directions in the design
 
@@ -152,19 +150,19 @@ def verify():
         if {f(pa), f(pb)} != {f(a), f(b)}:
             errs.append(f"{ref} does not sit between {a} and {b}")
     # nets that must never meet
-    must_differ = [("ESP.3V3", "ESP.VIN"), ("ESP.3V3", "ESP.GND_L"), ("ESP.VIN", "ESP.GND_L"), ("PB.BANK+", "ESP.GND_L")]
-    must_differ += [(a, b) for a in ("PB.BANK+", "ESP.VIN") for b in ("ESP.D34", "ESP.D25", "ESP.D26", "ESP.D27", "ESP.3V3")]
+    must_differ = [("ESP.3V3", "ESP.VIN"), ("ESP.3V3", "ESP.GND_L"), ("ESP.VIN", "ESP.GND_L"), ("DV.BANK+", "ESP.GND_L")]
+    must_differ += [(a, b) for a in ("DV.BANK+", "ESP.VIN") for b in ("ESP.D34", "ESP.D25", "ESP.D26", "ESP.D27", "ESP.3V3")]
     sig = ["ESP.D34", "ESP.D25", "ESP.D26", "ESP.D27"]
     must_differ += [(a, b) for i, a in enumerate(sig) for b in sig[i + 1:]]
     for a, b in must_differ:
         if f(a) == f(b):
             errs.append(f"short: {a} and {b} are on one net")
     # the bank + net holds only the bleeder tab and the divider input
-    hv = {p for p in PADS if f(p) == f("PB.BANK+")}
-    if hv != {"PB.BANK+", "BL.+"}:
+    hv = {p for p in PADS if f(p) == f("DV.BANK+")}
+    if hv != {"DV.BANK+", "BL.+"}:
         errs.append(f"bank + net reaches {sorted(hv)}")
     # pull-ups go to 3V3, never 5 V; LEDs are fed from 5 V
-    for ref in ("R5", "R6"):
+    for ref in ("RP1", "RP2"):
         if f(part[ref][2]) != f("ESP.3V3"):
             errs.append(f"{ref} pull-up is not on 3V3")
     # each ESP32 pin takes one socket, i.e. one wire
@@ -175,10 +173,8 @@ def verify():
     for p, n in count.items():
         if p.startswith("ESP.") and n > 1:
             errs.append(f"{p} carries {n} wires; one socket holds one 18 AWG wire")
-        if p.startswith(("PB.", "G1.", "G2.", "BL.", "J1.")) and n > 1:
+        if p.startswith(("DV.", "GD.", "G1.", "G2.", "BL.", "J1.")) and n > 1:
             errs.append(f"{p} carries {n} wires")
-    if count.get("S1") != 3:
-        errs.append("splice S1 should join exactly three wires")
     # GPIO rules
     for name, role in PIN_ROLE.items():
         g = GPIO[name]
@@ -192,7 +188,7 @@ def verify():
     for name in list(PIN_ROLE) + ["GND_L", "GND_R", "VIN", "3V3"]:
         if count.get("ESP." + name, 0) != 1:
             errs.append(f"ESP.{name} is not wired once")
-    # drawing: orthogonal segments; crossings between different wires (expected: exactly W8 over W9)
+    # drawing: orthogonal segments; crossings between different wires (expected: none)
     crossings = []
     segs = []
     for w in WIRES:
@@ -215,7 +211,7 @@ def verify():
                 errs.append(f"{wa} and {wb} overlap horizontally")
             if a0[0] == a1[0] == b0[0] == b1[0] and max(min(a0[1], a1[1]), min(b0[1], b1[1])) < min(max(a0[1], a1[1]), max(b0[1], b1[1])):
                 errs.append(f"{wa} and {wb} overlap vertically")
-    if sorted((c[0], c[1]) for c in crossings) != [("W9", "W8")]:
+    if crossings:
         errs.append(f"unexpected crossings {crossings}")
     # the numbers in the design
     vtap = 126 * 8.2e3 / (470e3 + 8.2e3)
@@ -310,7 +306,7 @@ def ground(x, y, color="#222"):
 
 
 def draw(crossings):
-    W, H = 1760, 1600
+    W, H = 1760, 1520
     A(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">')
     A('<defs><pattern id="hz" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
       '<rect width="8" height="16" fill="#f5c400"/><rect x="8" width="8" height="16" fill="#222"/></pattern>'
@@ -318,11 +314,11 @@ def draw(crossings):
       '<rect width="10" height="10" fill="#fdecea"/><rect width="3" height="10" fill="#f6c9c4"/></pattern></defs>')
     rect(0, 0, W, H, fill="#fff", stroke="none", rx=0)
     text(40, 42, "ESP32 wiring · single-stage coilgun (as designed, 2026-11-20)", 26, weight="bold")
-    text(40, 68, "Board assumed: DOIT ESP32 DEVKIT V1, 30 pins, seen from the top with USB at the bottom. Go by the printed pin label, not the position, if your board differs.", 14, fill="#444")
+    text(40, 68, "Board: Elegoo ESP32 dev board (pins printed D34, D27 ...), drawn as the common 30-pin layout, top view, USB at the bottom. Go by the printed label if the positions differ.", 14, fill="#444")
     # ground banner
     rect(40, 84, 1720, 140, fill="url(#hz)", stroke="#222", sw=1.5, rx=6)
     rect(52, 92, 1708, 132, fill="#fff8d6", stroke="none", rx=4)
-    text(66, 110, "ESP32 GND = BANK − (the 126 V bank's negative). Every GND on this sheet (black wires, ⏚) is the bank's negative through W2 → divider → W20.", 15, weight="bold")
+    text(66, 110, "ESP32 GND = BANK − (the 126 V bank's negative). Every GND on this sheet (black wires, ⏚) is the bank's negative through W2 → divider → W18.", 15, weight="bold")
     text(66, 127, "Power the ESP32 only from the 5 V USB battery bank. Never plug in a laptop while the bank is connected. Inputs are 3.3 V max: nothing from 5 V or the bank may reach a GPIO.", 14)
 
     # ---- blocks
@@ -336,19 +332,23 @@ def draw(crossings):
         rect(60, y0, 280, y0 + 130, fill="#f2f2f2", stroke="#333", sw=1.5)
         text(68, y0 + 18, title, 13, weight="bold")
         text(68, y0 + 124, sub, 11, fill="#555")
-    # perfboard
-    x0, y0, x1, y1 = PB
-    rect(x0, y0, x1, y1, fill="#eef4e6", stroke="#4a6b2a", sw=2)
-    rect(x0 + 8, y0 + 8, x1 - 8, 440, fill="url(#hv)", stroke="#d1312b", sw=1.5, extra='stroke-dasharray="6 4"')
-    text((x0 + x1) / 2, y0 + 30, "Divider + gate-resistor perfboard", 16, "middle", "bold")
-    text((x0 + x1) / 2, y0 + 50, "126 V zone · divider: R1 470 kΩ, R2 8.2 kΩ, C1 1 nF", 12.5, "middle", fill="#8e0f0f")
-    text((x0 + x1) / 2, y0 + 66, "(built per docs/divider-perfboard.md)", 11.5, "middle", fill="#555")
-    text((x0 + x1) / 2, 470, "Low-voltage zone · rows 10–13 (layout not drawn yet)", 12.5, "middle", "bold", "#2e4a14")
-    text((x0 + x1) / 2, 486, "R3, R4 150 Ω (LEDs) · R5, R6 10 kΩ (pull-ups to 3V3)", 12, "middle", fill="#2e4a14")
-    # gate driver J1
-    rect(790, 800, 890, 930, fill="#2f6b3a", stroke="#1d4424", sw=1.5)
-    text(840, 817, "Gate driver", 12.5, "middle", "bold", "#fff")
-    text(840, 832, "J1 header", 11.5, "middle", fill="#fff")
+    # divider perfboard
+    x0, y0, x1, y1 = DV
+    rect(x0, y0, x1, y1, fill="url(#hv)", stroke="#d1312b", sw=2)
+    text((x0 + x1) / 2, y0 + 30, "Divider perfboard (built)", 16, "middle", "bold")
+    text((x0 + x1) / 2, y0 + 50, "126 V · R1 470 kΩ, R2 8.2 kΩ, C1 1 nF", 12.5, "middle", fill="#8e0f0f")
+    text((x0 + x1) / 2, y0 + 66, "(docs/divider-perfboard.md)", 11.5, "middle", fill="#555")
+    text((x0 + x1) / 2, y1 - 14, "nothing but the divider on this board", 11.5, "middle", fill="#8e0f0f")
+    # gate driver PCB, ESP32 side
+    x0, y0, x1, y1 = GD
+    rect(x0, y0, x1, y1, fill="#e3efe5", stroke="#2f6b3a", sw=2)
+    text(x0 + 225, 606, "Gate driver PCB (built)", 14, "middle", "bold", "#1d4424")
+    text(x0 + 225, 621, "ESP32 side of the slot", 12, "middle", "bold", "#1d4424")
+    text(x0 + 225, 643, "added: RL1, RL2 150 Ω", 12, "middle", fill="#1d4424")
+    text(x0 + 225, 658, "(5 V → LED +)", 11.5, "middle", fill="#1d4424")
+    text(x0 + 225, 677, "RP1, RP2 10 kΩ", 12, "middle", fill="#1d4424")
+    text(x0 + 225, 692, "(3V3 → SIG)", 11.5, "middle", fill="#1d4424")
+    text(x0 + 165, y1 - 44, "J2 → IGBT gates: isolated side, not ESP32 wiring", 11, "middle", fill="#555")
     # battery bank + USB
     rect(1110, 880, 1290, 960, fill="#4a4f57", stroke="#222", sw=1.5)
     text(1200, 910, "5 V USB battery bank", 14, "middle", "bold", "#fff")
@@ -410,44 +410,36 @@ def draw(crossings):
         text(x - 8, y + 22, "crossing, not joined", 10.5, "end", fill="#555", halo=True)
     # pads (drawn over wire ends) and their labels
     for key, (x, y, lab) in PADS.items():
-        if key.startswith("ESP.") or key == "S1":
+        if key.startswith("ESP."):
             continue
         pad(x, y)
-        if key.startswith("PB."):
-            if x == PB[0]:
+        if key.startswith(("DV.", "GD.", "J1.")):
+            if key == "DV.GND":
+                text(x - 10, y - 8, lab, 11.5, "end")
+            elif key == "GD.3V3":
+                text(x - 10, y - 8, lab, 11.5, "end", fill="#b36b00")
+            elif x == 470:
                 text(x + 10, y + 4.5, lab, 11.5)
-            elif x == PB[2]:
-                text(x - 10, y + 4.5, lab, 11.5, "end")
+            else:
+                text(x - 10, y + 4.5, lab, 11.5 if not key.startswith("J1.") else 12, "end", "bold" if key.startswith("J1.") else "normal")
         elif key.startswith(("G1.", "G2.", "BL.")):
             text(x - 10, y + 4.5, lab, 11.5, "end")
-        elif key.startswith("J1."):
-            text(x - 10, y + 4.5, lab, 11, "end", fill="#fff")
-    # bottom pads of the perfboard: labels stacked above, inside the board
-    for key, dy in (("PB.GND", 0), ("PB.3V3", 1), ("PB.5V", 2)):
-        x, y, lab = PADS[key]
-        poly([(x, y - 6), (x, y - 14 - 16 * dy)], "#999", 1)
-        text(x - 6, y - 14 - 16 * dy + 4, lab, 11, "end", fill={"PB.GND": "#222", "PB.3V3": "#b36b00", "PB.5V": "#d1312b"}[key], halo=True)
-    # splice S1
-    sx, sy = PADS["S1"][:2]
-    rect(sx - 8, sy - 6, sx + 8, sy + 6, fill="#d1312b", stroke="#222", sw=1.2, rx=3)
-    text(sx + 14, sy + 4, "S1 splice", 11.5, fill="#d1312b", halo=True)
-    text(sx + 14, sy + 18, "(heat-shrunk)", 10.5, fill="#555", halo=True)
     # recommended pull-down (not in the design yet)
-    A('<rect x="566" y="821" width="210" height="58" rx="6" fill="#fff3f2" stroke="#d1312b" stroke-width="1.6" stroke-dasharray="5 3"/>')
-    text(576, 840, "⚠ add 10 kΩ TRIG → GND", 12.5, weight="bold", fill="#b71c1c")
-    text(576, 856, "at J1, so the IGBTs stay off", 11.5, fill="#b71c1c")
-    text(576, 871, "while the ESP32 boots or resets", 11.5, fill="#b71c1c")
-    poly([(776, 850), (790, 850)], "#d1312b", 1.6, 'stroke-dasharray="4 3"')
+    A('<rect x="560" y="770" width="230" height="58" rx="6" fill="#fff3f2" stroke="#d1312b" stroke-width="1.6" stroke-dasharray="5 3"/>')
+    text(570, 789, "⚠ 10 kΩ TRIG → GND (J1 pin 3 → 2)", 12, weight="bold", fill="#b71c1c")
+    text(570, 805, "add it if the board has none: keeps", 11.5, fill="#b71c1c")
+    text(570, 820, "the IGBTs off while the ESP32 boots", 11.5, fill="#b71c1c")
+    text(568, 852, "pull-ups go to 3V3 (W3), never to J1's 5 V", 11.5, weight="bold", fill="#b36b00")
 
     # ---- inset schematic: what sits inside the perfboard and the housings
     ix = 1410
     rect(ix, 180, 1730, 1050, fill="#fafafa", stroke="#999", sw=1.2, rx=6)
-    text(ix + 14, 204, "Inside the perfboard (schematic)", 15, weight="bold")
+    text(ix + 14, 204, "What the resistors do (schematic)", 15, weight="bold")
     text(ix + 14, 222, "for reference: the wires on the left are what you build", 11.5, fill="#555")
     # divider
     text(ix + 14, 252, "Divider · 126 V zone", 13, weight="bold", fill="#8e0f0f")
     X = ix + 70
-    text(X, 276, "bank + (W19)", 12, "middle", fill="#8e0f0f")
+    text(X, 276, "bank + (W17)", 12, "middle", fill="#8e0f0f")
     zig_v(X, 284, 370, "#8e0f0f")
     text(X + 14, 332, "R1 470 kΩ, ≥ 250 V", 11.5)
     dot(X, 382, 3.5)
@@ -462,26 +454,26 @@ def draw(crossings):
     text(X + 104, 430, "C1 1 nF", 11.5)
     poly([(X, 470), (X + 90, 470)], "#222", 2)
     ground(X + 45, 470)
-    text(X + 130, 488, "GND = bank − (W20)", 11.5)
+    text(X + 130, 488, "GND = bank − (W18)", 11.5)
     text(X + 130, 502, "= ESP32 GND (W2)", 11.5)
     text(ix + 14, 528, "126 V → 2.16 V at GPIO34 · bank V = pin V × 58.3", 11.5, fill="#444")
     # optical gate (one of two)
-    text(ix + 14, 566, "Each optical gate (×2)", 13, weight="bold", fill="#2e4a14")
+    text(ix + 14, 566, "Each optical gate (×2) · resistors on gate driver PCB", 12.5, weight="bold", fill="#2e4a14")
     LX, PX = ix + 80, ix + 230
-    text(LX, 592, "5 V (W5)", 12, "middle", fill="#d1312b")
+    text(LX, 592, "5 V (J1 pin 1)", 12, "middle", fill="#d1312b")
     text(PX, 592, "3V3 (W3)", 12, "middle", fill="#b36b00")
     zig_v(LX, 600, 680, "#d1312b")
-    text(LX + 14, 646, "R3 / R4", 11.5)
+    text(LX + 14, 646, "RL1 / RL2", 11.5)
     text(LX + 14, 660, "150 Ω", 11.5)
     zig_v(PX, 600, 680, "#e08600")
-    text(PX + 14, 646, "R5 / R6", 11.5)
+    text(PX + 14, 646, "RP1 / RP2", 11.5)
     text(PX + 14, 660, "10 kΩ", 11.5)
     dot(PX, 700, 3.5)
     poly([(PX, 680), (PX, 726)], "#1f5fbf", 2)
     poly([(PX, 700), (ix + 300, 700)], "#1f5fbf", 2)
     text(ix + 304, 696, "SIG", 11.5, "end", fill="#1f5fbf", halo=True)
-    text(PX - 8, 718, "W9 → GPIO27 (gate 1)", 11, "end", fill="#1f5fbf")
-    text(PX - 8, 732, "W10 → GPIO25 (gate 2)", 11, "end", fill="#1f5fbf")
+    text(PX - 8, 718, "W7 → GPIO27 (gate 1)", 11, "end", fill="#1f5fbf")
+    text(PX - 8, 732, "W8 → GPIO25 (gate 2)", 11, "end", fill="#1f5fbf")
     poly([(LX, 680), (LX, 750)], "#d1312b", 2)
     A(f'<rect x="{ix + 24}" y="750" width="{290 - 24}" height="130" rx="6" fill="none" stroke="#555" stroke-width="1.4" stroke-dasharray="6 4"/>')
     text((LX + PX) / 2 - 4, 874, "in the gate housing", 11, "middle", fill="#555")
@@ -503,7 +495,7 @@ def draw(crossings):
     text(ix + 14, 1036, "LED: long leg = anode.", 11.5, fill="#444")
 
     # ---- legend
-    lx, ly = 40, 930
+    lx, ly = 40, 960
     text(lx, ly, "Colours show what a wire does. Every real wire is gold 18 AWG", 13, weight="bold")
     text(lx, ly + 17, "(split lamp wire): ribbed conductor for GND, smooth for the rest.", 13)
     text(lx, ly + 34, "Tag both ends of every wire with its W number.", 13, weight="bold")
@@ -542,7 +534,7 @@ def draw(crossings):
     return W, H
 
 
-NAMES = {"S1": "splice S1 (near the ESP32)", "J1.1": "gate driver J1 pin 1 (5 V)", "J1.2": "gate driver J1 pin 2 (GND)", "J1.3": "gate driver J1 pin 3 (TRIG)",
+NAMES = {"J1.1": "gate driver J1 pin 1 (5 V)", "J1.2": "gate driver J1 pin 2 (GND)", "J1.3": "gate driver J1 pin 3 (TRIG)",
          "BL.+": "bleeder + tab", "BL.-": "bleeder − tab"}
 
 
@@ -554,8 +546,10 @@ def end_name(p):
         lab = PADS[p][2]
         side = {"GND_L": " (left row, by VIN)", "GND_R": " (right row, by 3V3)"}.get(k, "")
         return f"ESP32 {lab}{side}" + (f" · GPIO{GPIO[lab]}" if lab in GPIO else "")
-    if blk == "PB":
-        return "perfboard " + PADS[p][2]
+    if blk == "DV":
+        return "divider " + PADS[p][2]
+    if blk == "GD":
+        return "gate driver PCB " + PADS[p][2]
     if blk in ("G1", "G2"):
         return f"gate {blk[1]} housing: {PADS[p][2]}"
     return p
@@ -564,13 +558,13 @@ def end_name(p):
 def markdown():
     rows = [
         ("D34", "GPIO34", "in (ADC1)", "W1 ← divider TAP (DIV-J2 pin 1)", "0–2.16 V (126 V bank)", "Input-only pin, ADC1: works with Wi-Fi on. Bank V = pin V × 58.3."),
-        ("D27", "GPIO27", "in (interrupt)", "W9 ← gate 1 SIG (10 kΩ pull-up to 3V3 on the perfboard)", "0.2 V clear / 3.3 V blocked", "Rising edge = beam broken = turn the IGBTs off."),
-        ("D25", "GPIO25", "in", "W10 ← gate 2 SIG (10 kΩ pull-up to 3V3)", "0.2 V clear / 3.3 V blocked", "Chronograph. Clashes with the bench sim's arm button (see flags)."),
-        ("D26", "GPIO26", "out", "W8 → gate driver J1 pin 3 TRIG", "0 / 3.3 V", "HIGH = IGBTs on (confirm). Floats during boot: add a 10 kΩ pull-down."),
-        ("VIN", "–", "power out", "W4 → splice S1 → W5 perfboard 5 V (LED resistors), W6 J1 pin 1", "≈ 4.7–5 V from USB", "Only output 5 V while USB powers the board. Never feeds a GPIO."),
-        ("3V3", "–", "power out", "W3 → perfboard 3V3 (both 10 kΩ pull-ups)", "3.3 V", "Pull-ups go here, never to 5 V."),
-        ("GND (by VIN)", "–", "ground", "W7 → gate driver J1 pin 2", "0 V = bank −", "Same net as the other GND pin."),
-        ("GND (by 3V3)", "–", "ground", "W2 → perfboard GND (DIV-J2 pin 2) → W20 → bank −", "0 V = bank −", "This wire ties the ESP32 to the bank's negative."),
+        ("D27", "GPIO27", "in (interrupt)", "W7 ← gate 1 SIG on the gate driver PCB (10 kΩ pull-up to 3V3)", "0.2 V clear / 3.3 V blocked", "Rising edge = beam broken = turn the IGBTs off."),
+        ("D25", "GPIO25", "in", "W8 ← gate 2 SIG on the gate driver PCB (10 kΩ pull-up to 3V3)", "0.2 V clear / 3.3 V blocked", "Chronograph. Clashes with the bench sim's arm button (see flags)."),
+        ("D26", "GPIO26", "out", "W6 → gate driver J1 pin 3 TRIG", "0 / 3.3 V", "HIGH = IGBTs on (confirm). Floats during boot: needs a 10 kΩ pull-down."),
+        ("VIN", "–", "power out", "W4 → gate driver J1 pin 1 (5 V)", "≈ 4.7–5 V from USB", "Feeds the gate driver logic and, on the PCB, both 150 Ω LED resistors."),
+        ("3V3", "–", "power out", "W3 → gate driver PCB 3V3 in (new pad)", "3.3 V", "Only for the two 10 kΩ pull-ups. Never join it to J1's 5 V."),
+        ("GND (by VIN)", "–", "ground", "W5 → gate driver J1 pin 2", "0 V = bank −", "Also carries the IR LED and phototransistor returns (≈ 50 mA)."),
+        ("GND (by 3V3)", "–", "ground", "W2 → divider GND (DIV-J2 pin 2) → W18 → bank −", "0 V = bank −", "This wire ties the ESP32 to the bank's negative."),
         ("micro-USB", "–", "power in", "battery bank's USB cable", "5 V", "Battery bank only; no laptop while the bank is connected."),
     ]
     out = ["| Pin (silkscreen) | GPIO | Direction | Connects to | Voltage level | Notes |", "|---|---|---|---|---|---|"]
