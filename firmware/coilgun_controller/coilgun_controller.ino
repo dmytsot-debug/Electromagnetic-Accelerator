@@ -5,10 +5,10 @@
 // IGBT trigger with optical-gate cut-off, timeout backstop, and chronograph.
 //
 // Pin map (matches the bench schematic; change here if you rewire)
-//   GPIO26  out  Gate driver input (HIGH = IGBT on). Add a 10k pull-down on the
-//                driver input so it stays off while the ESP32 resets/boots.
+//   GPIO26  out  Gate driver J1 TRIG (HIGH = IGBT on). R3 (10k to GND) on the gate
+//                driver PCB holds it off while the ESP32 resets/boots.
 //   GPIO27  in   Optical gate 1 (cut-off), 10k pull-up to 3V3
-//   GPIO25  in   Optical gate 2 (chronograph, 220 mm past gate 1), 10k pull-up to 3V3
+//   GPIO25  in   Optical gate 2 (chronograph, GATE_SPACING_M past gate 1), 10k pull-up to 3V3
 //   GPIO34  ADC  Bank divider 470k / 8.2k + 1 nF  (126 V -> 2.16 V)
 //   GPIO32  in   ARM key switch to GND (internal pull-up)
 //   GPIO33  in   FIRE button to GND (internal pull-up)
@@ -64,16 +64,26 @@ void setLed(bool on) { if (PIN_LED >= 0) digitalWrite(PIN_LED, on ? HIGH : LOW);
 constexpr bool  BEAM_BROKEN_HIGH = true;
 
 constexpr float DIV_RATIO     = (470.0f + 8.2f) / 8.2f;  // 58.32
-constexpr float VBANK_CAL     = 1.000f;   // trim against a multimeter reading
-constexpr float V_MIN_FIRE    = 35.0f;    // refuse to fire below this
+constexpr float VBANK_CAL     = 1.000f;   // calibrate: charge to ~100 V, send 's', VBANK_CAL = meter reading / printed bank V
+constexpr float V_MIN_FIRE    = 45.0f;    // refuse to fire below this. Sim cut-off: 45 V 11.28 ms, 40 V 12.75 ms,
+                                          // 35 V 14.88 ms (too close to MAX_PULSE_US: the timeout would end the shot)
 constexpr float V_MAX_FIRE    = 127.0f;   // 2 x 63 V caps in series: never above this
 
-constexpr uint32_t MAX_PULSE_US   = 15000;   // backstop if gate 1 never trips (sim: 5.52 ms @126 V, 12.75 ms @40 V)
-constexpr uint32_t BLANK_US       = 300;     // ignore gate-1 edges right after turn-on (switching noise)
+constexpr uint32_t MAX_PULSE_US   = 15000;   // backstop if gate 1 never trips (sim: 5.52 ms @126 V, 11.28 ms @45 V)
+constexpr uint32_t BLANK_US       = 300;     // ignore gate 1 right after turn-on (switching noise)
 constexpr uint32_t CHRONO_WAIT_US = 500000;  // give up on gate 2 after 0.5 s
-constexpr float    GATE_SPACING_M = 0.220f;  // gate 1 -> gate 2
+// MEASURE THIS on the real barrel: distance from gate 1's beam to gate 2's beam, in metres.
+// 0.220 is the 3D model's value; the real gate 2 sits on the barrel, so it will be shorter.
+constexpr float    GATE_SPACING_M = 0.220f;
+// Speeds outside this window are reported as NA (a noise trip, not the slug). Sim: 18.7 m/s at 126 V.
+constexpr float    V_PLAUSIBLE_MIN = 4.0f;
+constexpr float    V_PLAUSIBLE_MAX = 40.0f;
+// Ignore gate 2 until the slug could have got there at V_PLAUSIBLE_MAX. This also skips the
+// turn-off spike right after the cut-off. Follows GATE_SPACING_M automatically (220 mm: 5.5 ms).
+constexpr uint32_t CHRONO_BLANK_US = (uint32_t)(GATE_SPACING_M / V_PLAUSIBLE_MAX * 1e6f);
 constexpr uint32_t COOLDOWN_MS    = 2000;    // minimum time between shots
-constexpr uint32_t DEBOUNCE_MS    = 25;
+constexpr uint32_t DEBOUNCE_MS    = 30;      // FIRE must read pressed for 30 ms
+constexpr uint32_t ARM_OFF_MS     = 50;      // ARM must read OFF this long to count as "turned off"
 
 constexpr uint32_t GATE_MASK = 1UL << PIN_GATE_OUT;
 
@@ -103,8 +113,10 @@ void IRAM_ATTR isrCutoff() {
 
 void IRAM_ATTR isrChrono() {
   if (!shotActive || !cutDone || chronoDone) return;
+  int64_t now = esp_timer_get_time();
+  if (now - tCut < CHRONO_BLANK_US) return;  // too soon to be the slug: turn-off spike or noise
   if (!beamBrokenFast(PIN_CHRONO)) return;
-  tChrono = esp_timer_get_time();
+  tChrono = now;
   chronoDone = true;
 }
 
@@ -129,7 +141,9 @@ const char* notReadyReason(float v) {
 }
 
 // ---------------- arming / button state
-bool     armSeenOff     = false;   // ARM must go OFF -> ON after boot
+bool     armSeenOff     = false;   // ARM must go OFF -> ON after boot and after a TIMEOUT shot
+bool     armOffTiming   = false;   // ARM is reading OFF; counting toward ARM_OFF_MS
+uint32_t armOffSinceMs  = 0;
 bool     fireLatched    = true;    // FIRE must be released before it counts again
 bool     fireStable     = false;
 bool     fireLastRaw    = false;
@@ -149,13 +163,25 @@ void fireShot(float vBefore) {
   gateOn();
   interrupts();
 
-  // Gate-1 ISR is the primary cut-off. This loop is the backstop.
+  // Gate-1 ISR is the primary cut-off. This loop is the backstop: it also watches gate 1's
+  // level, so a missed edge (or one that arrived during BLANK_US) still cuts at the beam break.
+  bool cutByPoll = false;
+  int brokenReads = 0;
   while (!cutDone) {
-    int64_t dt = esp_timer_get_time() - tOn;
+    int64_t now = esp_timer_get_time(), dt = now - tOn;
+    brokenReads = (dt >= BLANK_US && beamBrokenFast(PIN_CUTOFF)) ? brokenReads + 1 : 0;
+    if (brokenReads >= 3) {                    // 3 reads in a row: not a single noise spike
+      gateOff();
+      noInterrupts();
+      if (!cutDone) { tCut = now; cutDone = true; cutByPoll = true; }
+      interrupts();
+      break;
+    }
     if (dt >= MAX_PULSE_US) { gateOff(); timedOut = true; break; }
     if (!armOn())           { gateOff(); armDropped = true; break; }
   }
   gateOff();  // belt and braces
+  if (!cutDone) shotActive = false;  // a late gate-1 interrupt can no longer mark this shot as cut
   int64_t pulseUs = (cutDone ? tCut : esp_timer_get_time()) - tOn;
 
   // Chronograph: only meaningful if gate 1 gave us a timestamp.
@@ -172,23 +198,30 @@ void fireShot(float vBefore) {
 
   // CSV: shot,v_before,v_after,pulse_ms,cutoff,speed_mps
   Serial.printf("%lu,%.1f,%.1f,%.3f,", (unsigned long)shotCount, vBefore, vAfter, pulseUs / 1000.0);
-  if (cutDone)        Serial.print("gate1");
+  if (cutDone)        Serial.print(cutByPoll ? "gate1_poll" : "gate1");
   else if (armDropped)Serial.print("ARM_OFF");
   else if (timedOut)  Serial.print("TIMEOUT");
   Serial.print(",");
-  if (cutDone && chronoDone) {
-    float s = (tChrono - tCut) / 1e6f;
-    Serial.printf("%.2f\n", GATE_SPACING_M / s);
+  float speed = -1;
+  if (cutDone && chronoDone && tChrono > tCut) speed = GATE_SPACING_M / ((tChrono - tCut) / 1e6f);
+  if (speed >= V_PLAUSIBLE_MIN && speed <= V_PLAUSIBLE_MAX) {
+    Serial.printf("%.2f\n", speed);
   } else {
     Serial.println("NA");
+    if (speed > 0) Serial.printf("# speed %.1f m/s is outside %.0f-%.0f m/s: gate 2 noise, or check GATE_SPACING_M\n",
+                                 speed, V_PLAUSIBLE_MIN, V_PLAUSIBLE_MAX);
   }
-  if (timedOut) Serial.println("# WARNING: gate 1 never tripped - check IR LED/alignment before the next shot");
+  if (timedOut) {
+    armSeenOff = false;   // no next shot until the key is turned OFF and ON again
+    Serial.println("# WARNING: gate 1 never tripped - check IR LED/alignment, then turn the ARM key OFF and ON");
+  }
 }
 
 // ---------------- setup / loop
 void setup() {
-  // Gate driver off before anything else.
-  digitalWrite(PIN_GATE_OUT, LOW);
+  // Gate driver off before anything else. gateOff() writes the output register directly, so it
+  // works before pinMode (digitalWrite before pinMode does nothing on core 3.x).
+  gateOff();
   pinMode(PIN_GATE_OUT, OUTPUT);
   digitalWrite(PIN_GATE_OUT, LOW);
 
@@ -213,9 +246,16 @@ void setup() {
 void loop() {
   uint32_t now = millis();
 
-  // ARM state
+  // ARM state: the key only counts as turned OFF after reading OFF for ARM_OFF_MS,
+  // so one noise blip on GPIO32 cannot satisfy the "cycle the key" rule.
   bool armed = armOn();
-  if (!armed) { armSeenOff = true; }
+  if (armed) {
+    armOffTiming = false;
+  } else if (!armOffTiming) {
+    armOffTiming = true; armOffSinceMs = now;
+  } else if (now - armOffSinceMs >= ARM_OFF_MS) {
+    armSeenOff = true;
+  }
   bool armValid = armed && armSeenOff;
 
   // Debounced FIRE

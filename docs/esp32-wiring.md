@@ -51,7 +51,7 @@ Every wire is 18 AWG. On the ESP32 and J1 pins each wire is soldered to one fema
 
 ## Firmware review notes (2026-11-24)
 
-Two independent reviews of `coilgun_controller.ino` against the 3D model, the gate driver PCB and the simulation. The pins, gate polarity (beam broken = HIGH, rising edge), divider ratio (× 58.32), TRIG HIGH = IGBTs on, direct register writes, ARM/FIRE interlock and compatibility with Arduino-ESP32 core 2.x and 3.x all check out. Suggested changes, most important first:
+Two independent reviews of `coilgun_controller.ino` against the 3D model, the gate driver PCB and the simulation. The pins, gate polarity (beam broken = HIGH, rising edge), divider ratio (× 58.32), TRIG HIGH = IGBTs on, direct register writes, ARM/FIRE interlock and compatibility with Arduino-ESP32 core 2.x and 3.x all check out. Items 1 to 5 and 7 are applied in [`firmware/coilgun_controller/coilgun_controller.ino`](../firmware/coilgun_controller/coilgun_controller.ino); item 6 needs the bench. The gate 2 blanking is worked out from `GATE_SPACING_M`, which must be set to the measured spacing on the barrel. Most important first:
 
 1. **Raise `V_MIN_FIRE` from 35 V to 45 V.** Simulated cut-off times: 35 V → 14.88 ms (0.12 ms before the 15 ms timeout), 40 V → 12.75 ms, 45 V → 11.28 ms, 50 V → 10.21 ms. The real slug is slower than the simulation, so at 35 V the timeout would usually end the shot instead of gate 1 and print a false "gate 1 never tripped" warning.
 2. **Also check gate 1's level in the wait loop**, not only its rising edge, so the shot still cuts off if the edge is missed or arrives during the 300 µs blanking: `if (dt > BLANK_US && beamBrokenFast(PIN_CUTOFF)) { gateOff(); tCut = esp_timer_get_time(); cutDone = true; break; }`.
