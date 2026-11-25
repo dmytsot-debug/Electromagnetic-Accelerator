@@ -18,6 +18,9 @@
 // to bank -, so never have a laptop on USB while the bank is connected.
 
 #include <Arduino.h>
+#if !defined(ARDUINO_ARCH_ESP32)
+#error "Wrong board: choose Tools > Board > esp32 > ESP32 Dev Module (install 'esp32 by Espressif Systems' in Boards Manager if the esp32 menu is missing)"
+#endif
 #include "soc/gpio_reg.h"
 #include "esp_timer.h"
 
