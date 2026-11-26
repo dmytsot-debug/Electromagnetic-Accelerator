@@ -12,15 +12,14 @@
 //   GPIO34  ADC  Bank divider 470k / 8.2k + 1 nF  (126 V -> 2.16 V)
 //   GPIO32  in   ARM key switch to GND (internal pull-up)
 //   GPIO33  in   FIRE button to GND (internal pull-up)
-//   GPIO2   out  On-board LED: off = disarmed, blink = armed/not ready, solid = ready
+//   GPIO23  out  FIRE button light, through Q1 (2N3904) in the firing box (wire W15):
+//                off = disarmed, blink = armed/not ready, solid = ready.
+//                100k base pull-down keeps it dark while the ESP32 boots.
 //
 // Power the ESP32 from the 5 V battery bank only. The divider ties ESP32 GND
 // to bank -, so never have a laptop on USB while the bank is connected.
 
 #include <Arduino.h>
-#if !defined(ARDUINO_ARCH_ESP32)
-#error "Wrong board: choose Tools > Board > esp32 > ESP32 Dev Module (install 'esp32 by Espressif Systems' in Boards Manager if the esp32 menu is missing)"
-#endif
 #include "soc/gpio_reg.h"
 #include "esp_timer.h"
 
@@ -35,7 +34,7 @@ constexpr int PIN_CHRONO   = 25;
 constexpr int PIN_VBANK    = 34;   // ADC1_CH6, input only
 constexpr int PIN_ARM      = 32;
 constexpr int PIN_FIRE     = 33;
-constexpr int PIN_LED      = 2;    // blue on-board LED
+constexpr int PIN_LED      = 23;   // FIRE button light via Q1 in the firing box (was 2, the on-board LED)
 #elif CONFIG_IDF_TARGET_ESP32S3
 // "ESP32S3 Dev Module" / ESP32-S3-DevKitC-1
 constexpr int PIN_GATE_OUT = 5;
