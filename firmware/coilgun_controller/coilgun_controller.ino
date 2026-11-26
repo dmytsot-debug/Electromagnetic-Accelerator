@@ -12,14 +12,21 @@
 //   GPIO34  ADC  Bank divider 470k / 8.2k + 1 nF  (126 V -> 2.16 V)
 //   GPIO32  in   ARM key switch to GND (internal pull-up)
 //   GPIO33  in   FIRE button to GND (internal pull-up)
-//   GPIO23  out  FIRE button light, through Q1 (2N3904) in the firing box (wire W15):
-//                off = disarmed, blink = armed/not ready, solid = ready.
-//                100k base pull-down keeps it dark while the ESP32 boots.
+//   GPIO23  out  FIRE button light, through Q1 (2N2222, 1k base, 100k pull-down) in the firing box.
+//                The light tells you what the ESP32 thinks, since the serial monitor
+//                can't be open during a live test:
+//                  off         = not armed (key off, or key was on at boot / after a TIMEOUT: cycle it)
+//                  fast blink  = bank voltage out of range (below V_MIN_FIRE or above V_MAX_FIRE)
+//                  slow blink  = a gate reads blocked, or the 2 s cooldown is running
+//                  solid       = ready: FIRE will shoot
 //
 // Power the ESP32 from the 5 V battery bank only. The divider ties ESP32 GND
 // to bank -, so never have a laptop on USB while the bank is connected.
 
 #include <Arduino.h>
+#if !defined(ARDUINO_ARCH_ESP32)
+#error "Wrong board: choose Tools > Board > esp32 > ESP32 Dev Module (install 'esp32 by Espressif Systems' in Boards Manager if the esp32 menu is missing)"
+#endif
 #include "soc/gpio_reg.h"
 #include "esp_timer.h"
 
@@ -67,11 +74,18 @@ constexpr bool  BEAM_BROKEN_HIGH = true;
 
 constexpr float DIV_RATIO     = (470.0f + 8.2f) / 8.2f;  // 58.32
 constexpr float VBANK_CAL     = 1.000f;   // calibrate: charge to ~100 V, send 's', VBANK_CAL = meter reading / printed bank V
-constexpr float V_MIN_FIRE    = 45.0f;    // refuse to fire below this. Sim cut-off: 45 V 11.28 ms, 40 V 12.75 ms,
-                                          // 35 V 14.88 ms (too close to MAX_PULSE_US: the timeout would end the shot)
+constexpr float V_MIN_FIRE    = 35.0f;    // refuse to fire below this (sim cut-off at 35 V: 14.88 ms)
 constexpr float V_MAX_FIRE    = 127.0f;   // 2 x 63 V caps in series: never above this
 
-constexpr uint32_t MAX_PULSE_US   = 15000;   // backstop if gate 1 never trips (sim: 5.52 ms @126 V, 11.28 ms @45 V)
+// Backstop if gate 1 never trips: TIMEOUT_FACTOR x the simulated cut-off time at the measured bank
+// voltage (simulation/coilgun_model.py). Low-voltage shots are slow, so they get longer:
+// 126 V -> 7.7 ms, 80 V -> 10.0 ms, 40 V -> 17.9 ms, 35 V -> 20.8 ms.
+struct CutPoint { float v; float ms; };
+constexpr CutPoint SIM_CUT[] = {{35, 14.88f}, {40, 12.75f}, {45, 11.28f}, {50, 10.21f}, {60, 8.73f},
+                                {80, 7.11f}, {100, 6.24f}, {120, 5.66f}, {126, 5.52f}};
+constexpr int      SIM_CUT_N      = sizeof(SIM_CUT) / sizeof(SIM_CUT[0]);
+constexpr float    TIMEOUT_FACTOR = 1.4f;
+constexpr uint32_t MAX_PULSE_CAP_US = 21000;   // never longer than this, whatever the table says
 constexpr uint32_t BLANK_US       = 300;     // ignore gate 1 right after turn-on (switching noise)
 constexpr uint32_t CHRONO_WAIT_US = 500000;  // give up on gate 2 after 0.5 s
 // MEASURE THIS on the real barrel: distance from gate 1's beam to gate 2's beam, in metres.
@@ -127,6 +141,24 @@ bool beamBroken(int pin) { return digitalRead(pin) == (BEAM_BROKEN_HIGH ? HIGH :
 bool armOn()   { return digitalRead(PIN_ARM)  == LOW; }
 bool firePressedRaw() { return digitalRead(PIN_FIRE) == LOW; }
 
+// Timeout for a shot from bank voltage v: TIMEOUT_FACTOR x the interpolated simulated cut-off time.
+uint32_t maxPulseUs(float v) {
+  float ms = SIM_CUT[0].ms;                               // at or below 35 V: the slowest entry
+  if (v >= SIM_CUT[SIM_CUT_N - 1].v) {
+    ms = SIM_CUT[SIM_CUT_N - 1].ms;
+  } else {
+    for (int i = 0; i < SIM_CUT_N - 1; i++) {
+      if (v >= SIM_CUT[i].v && v < SIM_CUT[i + 1].v) {
+        float f = (v - SIM_CUT[i].v) / (SIM_CUT[i + 1].v - SIM_CUT[i].v);
+        ms = SIM_CUT[i].ms + f * (SIM_CUT[i + 1].ms - SIM_CUT[i].ms);
+        break;
+      }
+    }
+  }
+  uint32_t us = (uint32_t)(ms * TIMEOUT_FACTOR * 1000.0f);
+  return us < MAX_PULSE_CAP_US ? us : MAX_PULSE_CAP_US;
+}
+
 float readBankVolts() {
   uint32_t mv = 0;
   for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(PIN_VBANK);
@@ -156,6 +188,7 @@ uint32_t shotCount      = 0;
 // ---------------- the shot
 void fireShot(float vBefore) {
   bool timedOut = false, armDropped = false;
+  const uint32_t maxUs = maxPulseUs(vBefore);
 
   cutDone = false; chronoDone = false; tCut = 0; tChrono = 0;
 
@@ -179,7 +212,7 @@ void fireShot(float vBefore) {
       interrupts();
       break;
     }
-    if (dt >= MAX_PULSE_US) { gateOff(); timedOut = true; break; }
+    if (dt >= maxUs)        { gateOff(); timedOut = true; break; }
     if (!armOn())           { gateOff(); armDropped = true; break; }
   }
   gateOff();  // belt and braces
@@ -215,7 +248,8 @@ void fireShot(float vBefore) {
   }
   if (timedOut) {
     armSeenOff = false;   // no next shot until the key is turned OFF and ON again
-    Serial.println("# WARNING: gate 1 never tripped - check IR LED/alignment, then turn the ARM key OFF and ON");
+    Serial.printf("# WARNING: gate 1 never tripped within %.1f ms - check IR LED/alignment, then turn the ARM key OFF and ON\n",
+                  maxUs / 1000.0f);
   }
 }
 
@@ -275,9 +309,11 @@ void loop() {
   float v = readBankVolts();
   const char* why = notReadyReason(v);
   bool cooling = (lastShotMs != 0) && (now - lastShotMs < COOLDOWN_MS);
+  bool vBad = (v < V_MIN_FIRE) || (v > V_MAX_FIRE);
   if (!armValid)            setLed(false);
-  else if (why || cooling)  setLed((now / 250) % 2);
-  else                      setLed(true);
+  else if (vBad)            setLed((now / 100) % 2);   // fast blink: bank voltage out of range
+  else if (why || cooling)  setLed((now / 500) % 2);   // slow blink: gate blocked or cooling down
+  else                      setLed(true);              // solid: ready
 
   if (pressEdge) {
     fireLatched = true;   // one shot per press
@@ -289,11 +325,12 @@ void loop() {
 
   // Serial: 's' prints status
   if (Serial.available() && Serial.read() == 's') {
-    Serial.printf("# bank %.1f V | ARM %s%s | gate1 %s | gate2 %s | %s\n",
+    Serial.printf("# bank %.1f V | ARM %s%s | FIRE %s | gate1 %s | gate2 %s | timeout %.1f ms | %s\n",
       v, armed ? "on" : "off", (armed && !armSeenOff) ? " (cycle key)" : "",
+      firePressedRaw() ? "pressed" : "up",
       beamBroken(PIN_CUTOFF) ? "BLOCKED" : "clear",
       beamBroken(PIN_CHRONO) ? "BLOCKED" : "clear",
-      why ? why : "ready");
+      maxPulseUs(v) / 1000.0f, why ? why : "ready");
   }
 
   delay(2);
