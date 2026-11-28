@@ -18,6 +18,8 @@
 //                  off         = not armed (key off, or key was on at boot / after a TIMEOUT: cycle it)
 //                  fast blink  = bank voltage out of range (below V_MIN_FIRE or above V_MAX_FIRE)
 //                  slow blink  = a gate reads blocked, or the 2 s cooldown is running
+//                  double blink = last shot TIMED OUT (gate 1 never saw the slug): check the slug
+//                                 seating and gate 1, then turn the key OFF and ON
 //                  solid       = ready: FIRE will shoot
 //
 // Power the ESP32 from the 5 V battery bank only. The divider ties ESP32 GND
@@ -86,6 +88,14 @@ constexpr CutPoint SIM_CUT[] = {{35, 14.88f}, {40, 12.75f}, {45, 11.28f}, {50, 1
 constexpr int      SIM_CUT_N      = sizeof(SIM_CUT) / sizeof(SIM_CUT[0]);
 constexpr float    TIMEOUT_FACTOR = 1.4f;
 constexpr uint32_t MAX_PULSE_CAP_US = 21000;   // never longer than this, whatever the table says
+// Soft timeout (added after the 2026-11-27 IGBT failure). If gate 1 never trips, the slug is stuck
+// or went backwards, and the coil is still carrying 100-200 A. Switching that off is what makes the
+// big turn-off spike. So on a timeout the IGBTs stay ON and the bank drains through the coil; they
+// switch off once the bank reads below V_DRAIN_OFF (coil current under ~30 A), or after DRAIN_MAX_US.
+// Cost: the whole bank's energy heats the coil (about +15 C at 80 V, +35 C at 126 V). Fault case only.
+constexpr float    V_DRAIN_OFF    = 8.0f;     // bank volts; 8 V / 0.30 ohm loop = ~27 A at switch-off
+constexpr int      DRAIN_LOW_READS = 5;       // consecutive low readings before switching off
+constexpr uint32_t DRAIN_MAX_US   = 120000;   // 8 time constants (RC = 0.05 F x 0.30 ohm = 15 ms)
 constexpr uint32_t BLANK_US       = 300;     // ignore gate 1 right after turn-on (switching noise)
 constexpr uint32_t CHRONO_WAIT_US = 500000;  // give up on gate 2 after 0.5 s
 // MEASURE THIS on the real barrel: distance from gate 1's beam to gate 2's beam, in metres.
@@ -185,9 +195,26 @@ uint32_t fireChangedMs  = 0;
 uint32_t lastShotMs     = 0;
 uint32_t shotCount      = 0;
 
+// Soft-timeout drain: keep the IGBTs on until the bank (and so the coil current) is low.
+// Returns false if the ARM key was turned off during the drain (that still cuts at once).
+bool drainBank() {
+  int64_t t0 = esp_timer_get_time();
+  int lowReads = 0;
+  while (esp_timer_get_time() - t0 < (int64_t)DRAIN_MAX_US) {
+    if (!armOn()) { gateOff(); return false; }
+    float v = analogReadMilliVolts(PIN_VBANK) / 1000.0f * DIV_RATIO * VBANK_CAL;
+    lowReads = (v < V_DRAIN_OFF) ? lowReads + 1 : 0;
+    if (lowReads >= DRAIN_LOW_READS) break;
+  }
+  gateOff();
+  return true;
+}
+
 // ---------------- the shot
+bool timeoutLock = false;   // set by a TIMEOUT shot; cleared when the ARM key is turned OFF
+
 void fireShot(float vBefore) {
-  bool timedOut = false, armDropped = false;
+  bool timedOut = false, armDropped = false, drainCapped = false;
   const uint32_t maxUs = maxPulseUs(vBefore);
 
   cutDone = false; chronoDone = false; tCut = 0; tChrono = 0;
@@ -212,8 +239,19 @@ void fireShot(float vBefore) {
       interrupts();
       break;
     }
-    if (dt >= maxUs)        { gateOff(); timedOut = true; break; }
+    if (dt >= maxUs) {
+      // Soft timeout: stop the gate-1 ISR from cutting mid-drain, unless it already cut.
+      noInterrupts();
+      if (!cutDone) { shotActive = false; timedOut = true; }
+      interrupts();
+      break;
+    }
     if (!armOn())           { gateOff(); armDropped = true; break; }
+  }
+  if (timedOut) {
+    int64_t d0 = esp_timer_get_time();
+    if (!drainBank()) armDropped = true;
+    else drainCapped = (esp_timer_get_time() - d0) >= (int64_t)DRAIN_MAX_US;
   }
   gateOff();  // belt and braces
   if (!cutDone) shotActive = false;  // a late gate-1 interrupt can no longer mark this shot as cut
@@ -234,8 +272,8 @@ void fireShot(float vBefore) {
   // CSV: shot,v_before,v_after,pulse_ms,cutoff,speed_mps
   Serial.printf("%lu,%.1f,%.1f,%.3f,", (unsigned long)shotCount, vBefore, vAfter, pulseUs / 1000.0);
   if (cutDone)        Serial.print(cutByPoll ? "gate1_poll" : "gate1");
-  else if (armDropped)Serial.print("ARM_OFF");
-  else if (timedOut)  Serial.print("TIMEOUT");
+  else if (armDropped)Serial.print(timedOut ? "TIMEOUT_ARM_OFF" : "ARM_OFF");
+  else if (timedOut)  Serial.print("TIMEOUT_DRAINED");
   Serial.print(",");
   float speed = -1;
   if (cutDone && chronoDone && tChrono > tCut) speed = GATE_SPACING_M / ((tChrono - tCut) / 1e6f);
@@ -248,8 +286,10 @@ void fireShot(float vBefore) {
   }
   if (timedOut) {
     armSeenOff = false;   // no next shot until the key is turned OFF and ON again
-    Serial.printf("# WARNING: gate 1 never tripped within %.1f ms - check IR LED/alignment, then turn the ARM key OFF and ON\n",
-                  maxUs / 1000.0f);
+    timeoutLock = true;   // FIRE light double-blinks until then
+    Serial.printf("# WARNING: gate 1 never tripped within %.1f ms. IGBTs held on to drain the bank (%.1f ms total)%s.\n"
+                  "# Check the slug sits against the breech stop and gate 1 is aligned, then turn the ARM key OFF and ON\n",
+                  maxUs / 1000.0f, pulseUs / 1000.0, drainCapped ? ", drain hit its time cap" : "");
   }
 }
 
@@ -291,6 +331,7 @@ void loop() {
     armOffTiming = true; armOffSinceMs = now;
   } else if (now - armOffSinceMs >= ARM_OFF_MS) {
     armSeenOff = true;
+    timeoutLock = false;
   }
   bool armValid = armed && armSeenOff;
 
@@ -310,7 +351,9 @@ void loop() {
   const char* why = notReadyReason(v);
   bool cooling = (lastShotMs != 0) && (now - lastShotMs < COOLDOWN_MS);
   bool vBad = (v < V_MIN_FIRE) || (v > V_MAX_FIRE);
-  if (!armValid)            setLed(false);
+  uint32_t ph = now % 1000;
+  if (armed && timeoutLock) setLed(ph < 100 || (ph >= 250 && ph < 350));   // double blink: last shot timed out
+  else if (!armValid)       setLed(false);
   else if (vBad)            setLed((now / 100) % 2);   // fast blink: bank voltage out of range
   else if (why || cooling)  setLed((now / 500) % 2);   // slow blink: gate blocked or cooling down
   else                      setLed(true);              // solid: ready
