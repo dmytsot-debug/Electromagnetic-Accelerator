@@ -20,7 +20,7 @@ STRAPPING, FLASH, INPUT_ONLY, ADC1 = {0, 2, 5, 12, 15}, {6, 7, 8, 9, 10, 11}, {3
 
 # pins the firmware uses (coilgun_controller.ino, classic ESP32 block): GPIO -> (direction, job)
 FIRMWARE = {26: ("out", "TRIG"), 27: ("in", "gate 1"), 25: ("in", "gate 2"), 34: ("in", "bank V"),
-            32: ("in", "ARM"), 33: ("in", "FIRE"), 2: ("out", "on-board LED")}
+            32: ("in", "ARM"), 33: ("in", "FIRE"), 23: ("out", "FIRE light via Q1")}
 
 BX0, BX1, BY0, BY1 = 1100, 1320, 150, 820
 PXL, PXR = 1112, 1308
@@ -44,6 +44,7 @@ PADS.update({
     "FB.ARM": (800, 410, "ARM switch"),
     "FB.FIRE": (800, 450, "FIRE button"),
     "FB.GND": (600, 450, "GND"),
+    "FB.LIGHT": (600, 410, "FIRE light (Q1 base)"),
     "J1.3": (820, 530, "3 TRIG"),
     "J1.1": (620, 517, "1  5V"),
     "J1.2": (620, 543, "2 GND"),
@@ -74,12 +75,16 @@ WIRES = [
     ("W11", "GP.5V_J1", [], "J1.1", "v5", "W11 · 5 V", 0),
     ("W12", "GP.GND_J1", [], "J1.2", "gnd", "W12 · GND", 0),
     ("W13", "GP.GND_FB", [(110, 600), (110, 450)], "FB.GND", "gnd", "W13 · GND → firing box", 2),
+    ("W14", "ESP.D23", [(1390, 210), (1390, 118), (560, 118), (560, 410)], "FB.LIGHT", "sig", "W14 · D23 → FIRE light (Q1)", 2),
 ]
+# D23 sits inside W2's loop on the drawing, so W14 has to cross it once. Only this pair may cross.
+ALLOWED_CROSSINGS = {frozenset(("W14", "W2"))}
 USB = ((1210, 842), (1210, 868))
 
 REQUIRED = [("ESP.D34", "DV.TAP"), ("ESP.GND_R", "DV.GND"), ("ESP.3V3", "GP.3V3"), ("ESP.VIN", "GP.5V_IN"),
             ("ESP.VIN", "J1.1"), ("ESP.GND_L", "GP.GND_IN"), ("ESP.GND_L", "J1.2"), ("ESP.GND_L", "FB.GND"),
-            ("ESP.D26", "J1.3"), ("ESP.D27", "GP.G1"), ("ESP.D25", "GP.G2"), ("ESP.D32", "FB.ARM"), ("ESP.D33", "FB.FIRE")]
+            ("ESP.D26", "J1.3"), ("ESP.D27", "GP.G1"), ("ESP.D25", "GP.G2"), ("ESP.D32", "FB.ARM"), ("ESP.D33", "FB.FIRE"),
+            ("ESP.D23", "FB.LIGHT")]
 
 
 # ---------------------------------------------------------------- checks
@@ -100,7 +105,7 @@ def verify():
     for a, b in REQUIRED:
         if f(a) != f(b):
             errs.append(f"missing connection {a} – {b}")
-    nets = ["ESP.VIN", "ESP.3V3", "ESP.GND_L", "ESP.D34", "ESP.D26", "ESP.D27", "ESP.D25", "ESP.D32", "ESP.D33"]
+    nets = ["ESP.VIN", "ESP.3V3", "ESP.GND_L", "ESP.D34", "ESP.D26", "ESP.D27", "ESP.D25", "ESP.D32", "ESP.D33", "ESP.D23"]
     for i, a in enumerate(nets):
         for b in nets[i + 1:]:
             if f(a) == f(b):
@@ -114,12 +119,12 @@ def verify():
             errs.append(f"{p} carries {n} wires; one socket holds one 18 AWG wire")
     # pins match the firmware, and the firmware's pins are legal
     wired = {GPIO[PADS[p][2]] for p in count if p.startswith("ESP.") and PADS[p][2] in GPIO}
-    if wired != set(FIRMWARE) - {2}:
-        errs.append(f"wired GPIOs {sorted(wired)} differ from the firmware's {sorted(set(FIRMWARE) - {2})}")
+    if wired != set(FIRMWARE):
+        errs.append(f"wired GPIOs {sorted(wired)} differ from the firmware's {sorted(FIRMWARE)}")
     for g, (d, job) in FIRMWARE.items():
         if g in FLASH:
             errs.append(f"GPIO{g} ({job}) is a flash pin")
-        if g in STRAPPING and g != 2:
+        if g in STRAPPING:
             errs.append(f"GPIO{g} ({job}) is a strapping pin")
         if d == "out" and g in INPUT_ONLY:
             errs.append(f"GPIO{g} ({job}) is input-only")
@@ -135,7 +140,7 @@ def verify():
             segs.append((w[0], (x0, y0), (x1, y1)))
     for i, (wa, a0, a1) in enumerate(segs):
         for wb, b0, b1 in segs[i + 1:]:
-            if wa == wb:
+            if wa == wb or frozenset((wa, wb)) in ALLOWED_CROSSINGS:
                 continue
             for (h0, h1, hw), (v0, v1, vw) in (((a0, a1, wa), (b0, b1, wb)), ((b0, b1, wb), (a0, a1, wa))):
                 if h0[1] == h1[1] and v0[0] == v1[0]:
@@ -235,6 +240,9 @@ def draw():
         _, ss = segments(w)
         (ax, ay), (bx, by) = ss[w[6]]
         mx = (ax + bx) / 2 if w[0] != "W7" else (J1B[2] + PXL) / 2      # W7 runs under J1: label it right of the box
+        if w[0] == "W14":   # its top run sits just under the banner and W2's label: label it below, left of W2
+            text(660, ay + 17, w[5], 12, "middle", fill=COL[w[4]], halo=True)
+            continue
         text(mx, ay - 8, w[5], 12, "middle", fill=COL[w[4]], halo=True)
     # pads and their labels
     for key, (x, y, lab) in PADS.items():
@@ -246,7 +254,7 @@ def draw():
             text(x + 4, y + 18, lab, 11.5)
         elif key == "GP.3V3":
             text(x + 10, y - 8, lab, 11.5)
-        elif key in ("FB.GND", "GP.GND_FB"):
+        elif key in ("FB.GND", "FB.LIGHT", "GP.GND_FB"):
             text(x + 10, y + 4.5, lab, 11.5)
         elif blk == "J1":
             text(x + (10 if x == J1B[0] else -10), y + 4, lab, 10.5, "start" if x == J1B[0] else "end", "bold", "#fff")
@@ -265,7 +273,7 @@ def draw():
          "where W4 and W5 arrive.", 12.5, fill="#444")
     text(lx, ly + 70, "Gate driver J1: pin 1 = 5 V, pin 2 = GND, pin 3 = TRIG (one 3-pin header; the drawing splits it to keep wires from crossing). "
          "R3 10 kΩ on the PCB holds TRIG low at boot.", 12.5, fill="#444")
-    text(lx, ly + 90, "D2 drives the on-board LED only (no wire). Not ESP32 wires, so not drawn: bleeder tabs → divider bank + / bank −, gate driver J2 → IGBTs, and the gate perfboard → each IR LED and phototransistor.", 12.5, fill="#444")
+    text(lx, ly + 90, "W14 crosses W2 on the drawing only. Not ESP32 wires, so not drawn: bleeder tabs → divider bank + / bank −, gate driver J2 → IGBTs, and the gate perfboard → each IR LED and phototransistor.", 12.5, fill="#444")
     A("</svg>")
     return W, H
 
@@ -275,6 +283,7 @@ def markdown():
         ("D34", "GPIO34", "in (ADC)", "W1 ← divider TAP", "0–2.16 V", "Bank voltage. Bank V = pin V × 58.3."),
         ("D32", "GPIO32", "in, pull-up", "W9 ← ARM key switch", "3.3 V / 0 V", "Switch closes to GND (W13)."),
         ("D33", "GPIO33", "in, pull-up", "W10 ← FIRE button", "3.3 V / 0 V", "Button closes to GND (W13)."),
+        ("D23", "GPIO23", "out", "W14 → firing box, Q1 base resistor (1 kΩ)", "0 / 3.3 V", "FIRE button light: off, fast blink, slow blink, double blink, solid."),
         ("D25", "GPIO25", "in", "W8 ← gate perfboard, gate 2 signal", "0.2 V clear / 3.3 V blocked", "Chronograph."),
         ("D26", "GPIO26", "out", "W6 → gate driver J1 pin 3 (TRIG)", "0 / 3.3 V", "HIGH = IGBTs on."),
         ("D27", "GPIO27", "in, interrupt", "W7 ← gate perfboard, gate 1 signal", "0.2 V clear / 3.3 V blocked", "Rising edge = cut-off."),
@@ -295,7 +304,7 @@ if __name__ == "__main__":
         for e in errs:
             print("  -", e)
         sys.exit(1)
-    print(f"wiring check passed: {len(WIRES)} wires, {len(REQUIRED)} required connections, pins match the firmware, no crossings")
+    print(f"wiring check passed: {len(WIRES)} wires, {len(REQUIRED)} required connections, pins match the firmware, no crossings except W14 over W2")
     W, H = draw()
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "esp32-wiring.svg")
     with open(path, "w") as fh:

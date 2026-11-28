@@ -62,7 +62,10 @@ BODIES = {
 }
 GATE_AREA = ("A10", "M13")         # reserved for the optical-gate resistors
 CLEAR = 4.0                        # pitches between HV copper and LV copper = 3 empty holes
-EXEMPT = {"J1.1", "J1.2"}          # J1's own 5.08 mm pin pitch is set by the terminal
+# J1's 5.08 mm pin pitch (2 holes) is set by the terminal, so copper on and right next to its two pins
+# can't keep 4 pitches apart. Only these exact hole pairs are allowed closer (all >= 2 pitches = 5 mm,
+# ample for 126 V); any other LV copper near J1 still has to meet CLEAR.
+EXEMPT_PAIRS = {frozenset(p) for p in [("B4", "B6"), ("B3", "B6"), ("B4", "B7")]}
 
 
 # ---------------------------------------------------------------- verification
@@ -108,7 +111,6 @@ def verify():
     if built_sets != want_sets:
         errs.append(f"built nets {built_sets} != netlist {want_sets}")
     # high-voltage clearance
-    hole_pin = {v: k for k, v in PINS.items()}
     worst, worst_pair = 99, None
     for ha, na in copper.items():
         if na not in HV_NETS:
@@ -117,7 +119,7 @@ def verify():
             if nb in HV_NETS:
                 continue
             d = math.dist(h(ha), h(hb))
-            if hole_pin.get(ha) in EXEMPT or hole_pin.get(hb) in EXEMPT:
+            if frozenset((ha, hb)) in EXEMPT_PAIRS:
                 continue
             if d < worst:
                 worst, worst_pair = d, (ha, hb)

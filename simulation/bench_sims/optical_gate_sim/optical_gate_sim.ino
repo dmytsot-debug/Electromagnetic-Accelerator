@@ -100,7 +100,7 @@ void fireShot() {
 
   float onMs  = (tCut - t0) / 1000.0;
   long  lagUs = timedOut ? -1 : (long)(tCut - g1Rise);          // beam break to trigger LOW
-  float abMs  = (g1Seen && g2Seen) ? (g2Rise - g1Rise) / 1000.0 : -1;
+  float abMs  = (g1Seen && g2Seen && (int32_t)(g2Rise - g1Rise) > 0) ? (int32_t)(g2Rise - g1Rise) / 1000.0 : -1;  // gate 2 first = noise: no speed
   float v     = abMs > 0 ? GATE_SPACING_MM / abMs : -1;          // mm/ms = m/s
   // Second opinion on speed: card length / time each beam stayed blocked.
   float v1 = (g1Seen && g1Gone) ? SLUG_LENGTH_MM / ((g1Fall - g1Rise) / 1000.0) : -1;

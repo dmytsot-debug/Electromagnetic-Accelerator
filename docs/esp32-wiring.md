@@ -10,7 +10,7 @@ Source: [`figures/src/make_esp32_wiring.py`](figures/src/make_esp32_wiring.py). 
 - **Divider perfboard (built):** only the 470 kΩ / 8.2 kΩ / 1 nF divider. TAP and GND go to the ESP32; bank + and bank − come from the bleeder.
 - **Gate driver PCB (built, as designed):** J1 pin 1 = 5 V, pin 2 = GND, pin 3 = TRIG. R3 (10 kΩ, TRIG to GND) and R1 (150 Ω, to the HCPL-3120) are already on the board.
 - **Optical-gate perfboard near the barrel:** both IR LEDs, both phototransistors, 2 × 150 Ω and 2 × 10 kΩ. It is also where 5 V and GND are split off to J1 and the firing box, because the ESP32 has only one 5 V pin and two GND pins.
-- **Firing control box:** ARM key switch and FIRE button, both closing to GND.
+- **Firing control box:** ARM key switch and FIRE button, both closing to GND, plus the FIRE button light driven by D23 through Q1 (2N2222, 1 kΩ base, 100 kΩ pull-down).
 
 ## Pins
 
@@ -19,6 +19,7 @@ Source: [`figures/src/make_esp32_wiring.py`](figures/src/make_esp32_wiring.py). 
 | D34 | GPIO34 | in (ADC) | W1 ← divider TAP | 0–2.16 V | Bank voltage. Bank V = pin V × 58.3. |
 | D32 | GPIO32 | in, pull-up | W9 ← ARM key switch | 3.3 V / 0 V | Switch closes to GND (W13). |
 | D33 | GPIO33 | in, pull-up | W10 ← FIRE button | 3.3 V / 0 V | Button closes to GND (W13). |
+| D23 | GPIO23 | out | W14 → firing box, Q1 base resistor (1 kΩ) | 0 / 3.3 V | FIRE button light: off, fast blink, slow blink, double blink, solid. |
 | D25 | GPIO25 | in | W8 ← gate perfboard, gate 2 signal | 0.2 V clear / 3.3 V blocked | Chronograph. |
 | D26 | GPIO26 | out | W6 → gate driver J1 pin 3 (TRIG) | 0 / 3.3 V | HIGH = IGBTs on. |
 | D27 | GPIO27 | in, interrupt | W7 ← gate perfboard, gate 1 signal | 0.2 V clear / 3.3 V blocked | Rising edge = cut-off. |
@@ -45,6 +46,7 @@ Source: [`figures/src/make_esp32_wiring.py`](figures/src/make_esp32_wiring.py). 
 | W11 | gate perfboard 5 V out | gate driver J1 pin 1  5V |
 | W12 | gate perfboard GND out | gate driver J1 pin 2 GND |
 | W13 | gate perfboard GND out | firing box GND |
+| W14 | ESP32 D23 | firing box FIRE light (Q1 base resistor) |
 | USB | 5 V battery bank | ESP32 USB port |
 
 Every wire is 18 AWG. On the ESP32 and J1 pins each wire is soldered to one female header socket and heat-shrunk; on the perfboards it is soldered to the pad.
