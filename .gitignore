@@ -20,3 +20,8 @@ gerbers/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Python
+__pycache__/
+*.pyc
+docs/figures/src/system-diagram.svg
